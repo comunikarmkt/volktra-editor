@@ -50,7 +50,7 @@ if errorlevel 5 goto conferir
 if errorlevel 4 (set "IA=gemini" & set "IA_CMD=gemini" & set "IA_NOME=Gemini CLI" & set "IA_ENTRAR=gemini" & goto ia_escolhida)
 if errorlevel 3 (set "IA=antigravity" & set "IA_CMD=agy" & set "IA_NOME=Antigravity" & set "IA_ENTRAR=agy login" & goto ia_escolhida)
 if errorlevel 2 (set "IA=codex" & set "IA_CMD=codex" & set "IA_NOME=Codex" & set "IA_ENTRAR=codex login" & goto ia_escolhida)
-set "IA=claude" & set "IA_CMD=claude" & set "IA_NOME=Claude Code" & set "IA_ENTRAR=claude"
+set "IA=claude" & set "IA_CMD=claude" & set "IA_NOME=Claude Code" & set "IA_ENTRAR=claude auth login"
 
 :ia_escolhida
 rem Claude instalado mas fora do PATH ("claude não é reconhecido"): usa a pasta do instalador oficial; o instalar.mjs grava no PATH de vez
@@ -80,12 +80,8 @@ if errorlevel 1 (
 )
 
 :ia_entrar
-rem entrar na conta agora (abre o navegador). Claude e Gemini pedem o login ao abrir: para sair depois de entrar, digite /exit
-choice /c SN /m " Entrar agora na sua conta do %IA_NOME%"
-if errorlevel 2 goto conferir
-if "%IA%"=="claude" echo  Depois de entrar, digite  /exit  para voltar para a instalação.
-if "%IA%"=="gemini" echo  Depois de entrar, digite  /quit  para voltar para a instalação.
-call %IA_ENTRAR%
+rem entrar na conta: já conectado = só avisa; senão abre o login da própria IA (navegador) e confere de novo
+node motor\entrar-ia.mjs --ia %IA%
 
 :conferir
 rem ---------------------------------------------------------------- conferência final + modelos do Whisper

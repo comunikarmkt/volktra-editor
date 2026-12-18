@@ -5055,7 +5055,10 @@ async function montarModelos() {
   });
   $$('.tit-modelo').forEach(t => { t.textContent = `Modelo do ${curto}`; });
   $$('.tit-esforco').forEach(t => { t.textContent = `Esforço do ${curto}`; });
-  $$('.aviso-ia').forEach(a => { a.style.display = INFO_CLAUDE && !INFO_CLAUDE.instalado ? '' : 'none'; a.textContent = INFO_CLAUDE && !INFO_CLAUDE.instalado ? textoSemIA(INFO_CLAUDE) : ''; });
+  // não instalada, ou instalada mas sem a conta conectada (conectado === false; null = não dá para saber)
+  const avisoIA = !INFO_CLAUDE ? '' : !INFO_CLAUDE.instalado ? textoSemIA(INFO_CLAUDE)
+    : INFO_CLAUDE.conectado === false ? `⚠ O ${INFO_CLAUDE.nome} não está conectado à sua conta. Abra um terminal, digite  ${INFO_CLAUDE.entrar}  e entre (ou rode o "Instalar VolktraEditor.bat" de novo).` : '';
+  $$('.aviso-ia').forEach(a => { a.style.display = avisoIA ? '' : 'none'; a.textContent = avisoIA; });
   const semEsforco = INFO_CLAUDE && INFO_CLAUDE.instalado && INFO_CLAUDE.esforcoSuportado === false;
   // cada seletor de modelo ganha o de esforço do lado (o do menu lateral já está no HTML)
   $$('.sel-modelo').forEach(s => {

@@ -11,7 +11,17 @@ Vale para tudo que o app pede à IA: Editar agora, ajustes, cortes (e rodadas da
   IA nova = um adaptador novo no `ias.mjs`; o resto do programa não muda.
 - Rotas: `GET /api/claude` (IA escolhida, as instaladas, modelos e esforços dela) e `POST /api/claude/escolha { ia?, modelo?, esforco? }`.
   Trocar de IA zera modelo e esforço. Modelo de outra IA mandado por uma tela antiga é ignorado (`resolver`).
-- Instalador: `Instalar VolktraEditor.bat` pergunta a IA, instala se faltar, oferece entrar na conta e chama `motor\instalar.mjs --ia <id>`.
+- Instalador: `Instalar VolktraEditor.bat` pergunta a IA, instala se faltar, roda **`motor\entrar-ia.mjs --ia <id>`** e chama
+  `motor\instalar.mjs --ia <id>`. O `entrar-ia` confere se a conta já está conectada (`conectadoIA`: `claude auth status`,
+  `codex login status`, `agy login --status`; Gemini = `%USERPROFILE%\.gemini\oauth_creds.json` ou `GEMINI_API_KEY`) e, se não
+  estiver, abre o login da própria IA nesta janela (`claude auth login`, `codex login`, `agy login`; Gemini abre e pede /quit) e confere de novo.
+  O menu lateral avisa se a IA escolhida está instalada mas sem conta conectada (`conectado: false` no `GET /api/claude`).
+
+## Planos grátis (para testar sem pagar)
+- **Antigravity**: plano individual grátis com cota semanal (conta Google pessoal). É o caminho para testar de graça.
+- **Gemini CLI**: o login grátis com conta Google pessoal acabou (o Google mandou esses usuários para o Antigravity CLI);
+  só com chave grátis da API do Gemini (Google AI Studio, poucos pedidos por dia, modelo Flash) em `GEMINI_API_KEY`.
+- **Codex**: precisa de plano do ChatGPT; no grátis o acesso pelo terminal não é garantido.
 
 ## Como cada uma roda (sem janela)
 | IA | Comando | Agente | Pergunta | Andamento |

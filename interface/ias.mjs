@@ -16,6 +16,7 @@
 // =====================================================================================
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -42,6 +43,18 @@ export function versaoIA(id) {
   return v;
 }
 export const iaInstalada = (id) => versaoIA(id).ok;
+/** está conectada à conta? true / false / null (não dá para saber). Cache de 2 min (false: 20 s, para ver logo depois de entrar). */
+const cacheConta = new Map();
+export function conectadoIA(id, { semCache = false } = {}) {
+  const A = ADAPTADORES[id]; if (!A?.conectado || !iaInstalada(id)) return null;
+  const c = cacheConta.get(id);
+  if (!semCache && c && Date.now() - c.em < (c.v === false ? 20_000 : 120_000)) return c.v;
+  let v = null; try { v = A.conectado(); } catch {}
+  cacheConta.set(id, { em: Date.now(), v });
+  return v;
+}
+/** o comando que o usuário digita para entrar na conta (Claude Code antigo não tem "claude auth") */
+export const comandoEntrar = (id) => { const A = adaptador(id); return A.temEntrar && iaInstalada(id) && !A.temEntrar() ? A.entrarAntigo : A.entrar; };
 /** o "--help" do programa (ou de um subcomando dele) mostra essa opção? */
 export function temOpcao(id, sub, opcao) {
   const A = ADAPTADORES[id]; if (!A) return false;
@@ -90,7 +103,10 @@ const ADAPTADORES = {
     nome: 'Claude Code', curto: 'Claude', empresa: 'Anthropic', comando: 'claude', versao: [['--version']],
     conta: 'conta Claude com assinatura Pro ou Max',
     instalar: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"',
-    entrar: 'claude', // abre e pede para entrar na conta na primeira vez
+    entrar: 'claude auth login', // Claude Code antigo (sem "auth"): só "claude", que pede para entrar ao abrir (ver comandoEntrar)
+    entrarAntigo: 'claude',
+    temEntrar: () => temOpcao('claude', [], 'auth'),
+    conectado: () => { const r = rodarCurto('claude', ['auth', 'status']); return /"loggedIn"\s*:\s*true/.test(r.saida) ? true : /"loggedIn"\s*:\s*false/.test(r.saida) ? false : null; },
     modelos: { '': 'Padrão da conta', fable: 'Fable', opus: 'Opus — mais caprichado', sonnet: 'Sonnet — equilíbrio', haiku: 'Haiku — mais rápido, gasta menos' },
     esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo — pensa mais, demora e gasta mais' },
     esforcoOk: () => temOpcao('claude', [], '--effort'),
@@ -125,6 +141,7 @@ const ADAPTADORES = {
     conta: 'conta ChatGPT (Plus, Pro, Business...) ou chave da API da OpenAI',
     instalar: 'npm.cmd install -g @openai/codex',
     entrar: 'codex login',
+    conectado: () => rodarCurto('codex', ['login', 'status']).ok, // 0 = tem credencial guardada
     modelos: { '': 'Padrão da conta' },
     modelosDoPrograma: () => listarModelos('codex', ['debug', 'models']),
     esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto' },
@@ -162,6 +179,7 @@ const ADAPTADORES = {
     conta: 'conta Google (plano do Antigravity) ou chave da API do Gemini',
     instalar: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://antigravity.google/cli/install.ps1 | iex"',
     entrar: 'agy login',
+    conectado: () => rodarCurto('agy', ['login', '--status']).ok, // 0 = conectado, 1 = não
     modelos: { '': 'Padrão da conta' },
     modelosDoPrograma: () => listarModelos('antigravity', ['models']),
     esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo — pensa mais, demora e gasta mais' },
@@ -199,7 +217,9 @@ const ADAPTADORES = {
     nome: 'Gemini CLI', curto: 'Gemini', empresa: 'Google', comando: 'gemini', versao: [['--version']],
     conta: 'conta Google ou chave da API do Gemini',
     instalar: 'npm.cmd install -g @google/gemini-cli',
-    entrar: 'gemini',
+    entrar: 'gemini', // não tem comando de login: abre e pede para entrar (depois /quit)
+    // sem comando de status: login do Google guardado em %USERPROFILE%\.gemini\oauth_creds.json, ou chave da API no ambiente
+    conectado: () => fs.existsSync(path.join(os.homedir(), '.gemini', 'oauth_creds.json')) || !!process.env.GEMINI_API_KEY || null,
     modelos: { '': 'Automático (padrão)', pro: 'Pro — mais caprichado', flash: 'Flash — mais rápido', 'flash-lite': 'Flash-Lite — o mais rápido, gasta menos' },
     esforcos: { '': 'Padrão do modelo' },
     esforcoOk: () => false,
@@ -290,8 +310,8 @@ export const nomeEsforco = (ia, e) => String(esforcosDe(ia)[e] || 'Padrão do mo
 export function infoIA() {
   const g = escolha(), A = adaptador(g.ia), v = versaoIA(g.ia);
   const ias = Object.fromEntries(IAS.map((id) => { const x = ADAPTADORES[id], vi = versaoIA(id);
-    return [id, { nome: x.nome, curto: x.curto, empresa: x.empresa, instalado: vi.ok, versao: vi.versao, conta: x.conta, instalar: x.instalar, entrar: x.entrar }]; }));
-  return { ia: g.ia, nome: A.nome, curto: A.curto, instalado: v.ok, versao: v.versao, modelos: modelosDe(g.ia), esforcos: esforcosDe(g.ia),
+    return [id, { nome: x.nome, curto: x.curto, empresa: x.empresa, instalado: vi.ok, versao: vi.versao, conta: x.conta, instalar: x.instalar, entrar: comandoEntrar(id) }]; }));
+  return { ia: g.ia, nome: A.nome, curto: A.curto, instalado: v.ok, versao: v.versao, conectado: v.ok ? conectadoIA(g.ia) : null, entrar: comandoEntrar(g.ia), modelos: modelosDe(g.ia), esforcos: esforcosDe(g.ia),
     esforcoSuportado: v.ok && Object.keys(A.esforcos).length > 1 && A.esforcoOk(), ias, escolha: g };
 }
 
@@ -299,7 +319,7 @@ export function infoIA() {
 export function traduzirErroIA(ia, txt) {
   const A = adaptador(ia), t = String(txt || '');
   if (/not logged in|\/login|authenticat|unauthori[sz]ed|invalid api key|oauth|sign ?in|login required|\b401\b/i.test(t))
-    return `O ${A.nome} não está conectado à sua conta. Abra um terminal na pasta do VolktraEditor, digite  ${A.entrar}  e entre com a sua ${A.conta}. Depois tente de novo.`;
+    return `O ${A.nome} não está conectado à sua conta. Abra um terminal na pasta do VolktraEditor, digite  ${comandoEntrar(ia)}  e entre com a sua ${A.conta}. Depois tente de novo.`;
   if (/usage limit|rate limit|limit reached|quota|overloaded|resource.?exhausted|\b429\b/i.test(t))
     return `O limite de uso da sua conta (${A.nome}) acabou por agora, ou o serviço está ocupado. Espere um pouco e tente de novo.`;
   if (/ENOENT|not recognized|não é reconhecido/i.test(t))
