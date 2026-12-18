@@ -23,6 +23,19 @@ Vale para tudo que o app pede à IA: Editar agora, ajustes, cortes (e rodadas da
   só com chave grátis da API do Gemini (Google AI Studio, poucos pedidos por dia, modelo Flash) em `GEMINI_API_KEY`.
 - **Codex**: precisa de plano do ChatGPT; no grátis o acesso pelo terminal não é garantido.
 
+## Regras e skills para todas as IAs
+- **Fonte única: `CLAUDE.md` + `.claude\skills\`** (o Claude Code só acha as skills lá; o pacote, a atualização e o "Importar
+  biblioteca" já mexem nesses arquivos). Nada é copiado para outro lugar à mão.
+- **`AGENTS.md`** (pasta principal) é o que Codex, Antigravity e Gemini CLI leem sozinhos ao abrir na pasta. Curto de propósito
+  (o Antigravity corta arquivo de regras grande; o CLAUDE.md não caberia): manda ler o CLAUDE.md, explica o que muda (nomes de
+  ferramenta, "o Claude" = você, olhar as folhas .png de verdade) e lista as skills com o caminho de cada SKILL.md.
+  **Gerado por `node motor\agentes.mjs`** (o `empacotar.mjs` roda antes de montar o pacote; `--conferir` diz se está em dia).
+  Não rodar no PC do cliente: mudar o AGENTS.md lá vira "conflito" na atualização.
+- As skills já estão no formato padrão aberto de Agent Skills (pasta + `SKILL.md` com `name`/`description`), o mesmo que o Codex e
+  o Antigravity usam, só que eles procuram em `.agents\skills\`. Por isso o AGENTS.md diz onde estão. Se um dia precisar que elas
+  apareçam como skill de verdade nessas IAs: uma junção `.agents\skills` → `.claude\skills` criada pelo instalador (sem copiar).
+- Pelo "Editar agora" o pedido ainda começa com o `PREAMBULO_OUTRAS` (o mesmo recado do AGENTS.md), caso a IA não leia o AGENTS.md.
+
 ## Como cada uma roda (sem janela)
 | IA | Comando | Agente | Pergunta | Andamento |
 |---|---|---|---|---|

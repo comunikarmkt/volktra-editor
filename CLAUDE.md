@@ -83,7 +83,8 @@ Todo conteúdo gerado é **mobile-first, vertical, proporção 9:16**.
   `Xenova/whisper-small`): legenda palavra a palavra.
 - **Claude (Claude Code)** faz o resto: escreve cenas, modelos, scripts e confere as folhas de teste.
   O usuário pode trocar a IA que o programa chama (Codex, Antigravity, Gemini CLI: `interface\ias.mjs`, ver `.claude\docs\ias.md`);
-  elas seguem este CLAUDE.md e as skills igual.
+  elas seguem este CLAUDE.md e as skills igual. Este arquivo e `.claude\skills\` continuam sendo a fonte; o `AGENTS.md` (o que as
+  outras IAs leem) é gerado por `node motor\agentes.mjs`: **skill nova ou descrição de skill mudada → rodar ele**.
 - **Proibido usar IA paga externa (APIs)**: nada de gerar voz, imagem ou vídeo por IA.
   **A voz é gravada pelo próprio usuário.**
 
@@ -191,7 +192,7 @@ O que é GLOBAL fica fora, na pasta principal; o que é de UM vídeo fica na pas
 **Todos os vídeos e narrações ficam juntos em `projetos\`** (`projetos\video-*`, `projetos\voz-*`) — nunca soltos na
 pasta principal. A pasta principal fica só com:
 ```
-Abrir VolktraEditor.bat · Instalar VolktraEditor.bat · Atualizar VolktraEditor.bat · LEIA-ME.txt · README.md · CLAUDE.md · package.json · package-lock.json
+Abrir VolktraEditor.bat · Instalar VolktraEditor.bat · Atualizar VolktraEditor.bat · LEIA-ME.txt · README.md · CLAUDE.md · AGENTS.md · package.json · package-lock.json
 .claude\  cenas\  exemplos\  fontes\  interface\  licencas\  modelos-voz\  motor\  node_modules\  premium\ (só com o Kit Premium)  projetos\  sons\
 ```
 - **`exemplos\`** — os MODELOS de `edicao.json` (é daqui que se copia ao montar um vídeo novo):
