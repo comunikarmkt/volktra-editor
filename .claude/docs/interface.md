@@ -65,13 +65,14 @@
   resumo final com dúvidas/avisos e campo **"Quer mudar alguma coisa?"** (pede um ajuste = nova rodada com o pedido do usuário).
   Estado em `projetos\video-<nome>\trabalho\claude.json`. Status: `na-fila`, `editando`, `pronto`, `erro`.
   "Pronto" depende do tipo (`saidaDoPedido` no servidor): `video_editado.mp4`; cortes = `cortes\cortes.json`; carrossel = `carrossel\carrossel.json`.
-  **Modelo e esforço do Claude** (`interface\claude-escolha.mjs`): seletores no menu lateral e ao lado de todo seletor de modelo
-  (o `.sel-esforco` é criado sozinho do lado de cada `.sel-modelo`; mesma escolha em todos, lembrada no navegador). A tela manda a
-  escolha para `POST /api/claude/escolha` (ao abrir e ao trocar) → `projetos\claude-escolha.json`. **Todo `claude -p` do app** sai de
-  `argsModelo()` (edição, ajustes, cortes e rodadas automáticas da live, estilos, mesclar atualização, roteiro, YouTube):
-  modelo do pedido (vazio = o guardado) + `--effort` guardado. `MODELOS`: '' (padrão da conta), fable, opus, sonnet, haiku (apelidos =
-  sempre a versão mais nova); `ESFORCOS`: '' (padrão do modelo), low, medium, high, xhigh, max. O `--effort` só vai se o
-  `claude --help` do cliente mostrar a opção (Claude Code antigo daria erro); sem ela o seletor fica desligado com a dica de atualizar.
+  **IA, modelo e esforço** (`interface\ias.mjs`, ver `.claude\docs\ias.md`): seletor "Assistente de IA" (`.sel-ia`) no menu lateral e
+  seletores de modelo/esforço no menu lateral e ao lado de todo seletor de modelo (o `.sel-esforco` é criado sozinho do lado de cada
+  `.sel-modelo`; mesma escolha em todos, lembrada no navegador). A tela manda a escolha para `POST /api/claude/escolha` (ao abrir e ao
+  trocar) → `projetos\claude-escolha.json` (`{ ia, modelo, esforco }`). **Toda chamada de IA do app** sai de `rodarIA()` (edição, ajustes,
+  cortes e rodadas automáticas da live, estilos, mesclar atualização, roteiro, YouTube): modelo do pedido (vazio = o guardado) + esforço
+  guardado, na IA escolhida. Claude: `MODELOS` '' (padrão da conta), fable, opus, sonnet, haiku (apelidos = sempre a versão mais nova);
+  esforços '' (padrão do modelo), low, medium, high, xhigh, max. O esforço só vai se o `--help` do programa mostrar a opção (versão antiga
+  daria erro); sem ela o seletor fica desligado com a dica de atualizar.
   A edição grava `modelo`/`esforco` no claude.json (vale o escolhido na hora do pedido, mesmo esperando na fila).
   O servidor recusa estilo/transição que não conhece (servidor aberto antes de o estilo existir) em vez de trocar pelo padrão.
   **Quando rodar por esse botão não há ninguém para responder:** nunca perguntar; decidir, anotar e listar as dúvidas

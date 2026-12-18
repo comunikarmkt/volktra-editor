@@ -82,6 +82,8 @@ Todo conteúdo gerado é **mobile-first, vertical, proporção 9:16**.
 - **Whisper local** via **`@huggingface/transformers` 3.8.1** (modelos `Xenova/whisper-base` e
   `Xenova/whisper-small`): legenda palavra a palavra.
 - **Claude (Claude Code)** faz o resto: escreve cenas, modelos, scripts e confere as folhas de teste.
+  O usuário pode trocar a IA que o programa chama (Codex, Antigravity, Gemini CLI: `interface\ias.mjs`, ver `.claude\docs\ias.md`);
+  elas seguem este CLAUDE.md e as skills igual.
 - **Proibido usar IA paga externa (APIs)**: nada de gerar voz, imagem ou vídeo por IA.
   **A voz é gravada pelo próprio usuário.**
 
@@ -247,6 +249,7 @@ Os detalhes de cada área ficam fora deste arquivo (para ele não pesar em todo 
 | Thumbnail e Gravar narração | `.claude\docs\thumbnail-gravar.md` |
 | Área YouTube | `.claude\docs\youtube.md` |
 | Interface gráfica (servidor, janela, menu, "Editar agora", Importar biblioteca) | `.claude\docs\interface.md` |
+| Assistentes de IA (escolher Claude Code, Codex, Antigravity ou Gemini CLI) | `.claude\docs\ias.md` |
 | Instalação | `.claude\docs\instalacao.md` |
 | Atualizações (para quem já comprou) | `.claude\docs\atualizacao.md` |
 

@@ -14,7 +14,7 @@ import { EFEITOS } from '../motor/efeitos.mjs';
 import { MUSICAS as MUSICAS_PROGRAMA } from '../motor/musica.mjs';
 import { TEMAS, TEMA_PADRAO, limparTema } from '../motor/temas.mjs';
 import { criarEditor } from './edicao-claude.mjs';
-import { escolha as escolhaClaude, salvarEscolha as salvarEscolhaClaude } from './claude-escolha.mjs';
+import { escolha as escolhaClaude, salvarEscolha as salvarEscolhaClaude, infoIA } from './ias.mjs';
 import { gerarRoteiro } from './roteiro-claude.mjs';
 import { promptEstilo, modeloDoEstilo } from './biblioteca.mjs';
 import { pathToFileURL } from 'node:url';
@@ -1145,11 +1145,13 @@ const servidor = http.createServer(async (req, res) => {
     if (me && req.method === 'GET') return enviarArquivo(req, res, path.join(pastaDoEstilo(me[1]), 'exemplo.mp4'), url.searchParams.has('baixar') ? `estilo-${me[1]}.mp4` : null);
 
     // ---------- "Editar agora": o Claude Code edita o vídeo ----------
-    if (rota === '/api/claude' && req.method === 'GET') return json(res, 200, { ...editor.infoClaude(), escolha: escolhaClaude() });
-    // POST /api/claude/escolha { modelo?, esforco? } — modelo e esforço que valem para TUDO que o app pede ao Claude
+    // GET /api/claude — a IA escolhida (Claude Code, Codex, Antigravity, Gemini CLI), as instaladas e os modelos/esforços dela (interface\ias.mjs)
+    if (rota === '/api/claude' && req.method === 'GET') return json(res, 200, infoIA());
+    // POST /api/claude/escolha { ia?, modelo?, esforco? } — IA, modelo e esforço que valem para TUDO que o app pede à IA
     if (rota === '/api/claude/escolha' && req.method === 'POST') {
       let d = {}; try { d = JSON.parse((await lerCorpo(req, 10_000)) || '{}'); } catch {}
-      return json(res, 200, salvarEscolhaClaude(d));
+      salvarEscolhaClaude(d);
+      return json(res, 200, infoIA());
     }
     if (await aoVivo.rotas(req, res, rota, { json, lerCorpo, slug })) return;
     if (await revisao.rotas(req, res, rota, { json, lerCorpo, slug })) return;

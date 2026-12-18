@@ -34,34 +34,70 @@ if errorlevel 1 (
   goto erro
 )
 
-rem ---------------------------------------------------------------- Claude Code
+rem ---------------------------------------------------------------- assistente de IA (quem monta a edição)
 echo.
-echo  [2/3] Conferindo o Claude Code...
-rem instalado mas fora do PATH ("claude não é reconhecido"): usa a pasta do instalador oficial; o instalar.mjs grava no PATH de vez
-where claude >nul 2>nul || if exist "%USERPROFILE%\.local\bin\claude.exe" set "PATH=%PATH%;%USERPROFILE%\.local\bin"
-where claude >nul 2>nul
-if not errorlevel 1 goto conferir
-echo  O Claude Code não está instalado. É ele que monta a edição dos vídeos
-echo  (precisa de uma conta Claude com assinatura Pro ou Max).
-choice /c SN /m " Instalar o Claude Code agora (instalador oficial da Anthropic)"
+echo  [2/3] Assistente de IA (é ele que monta a edição dos vídeos)
+echo.
+echo     1 - Claude Code  (Anthropic)  - conta Claude Pro ou Max   [recomendado]
+echo     2 - Codex        (OpenAI)     - conta ChatGPT
+echo     3 - Antigravity  (Google)     - conta Google
+echo     4 - Gemini CLI   (Google)     - conta Google
+echo     5 - Pular (escolho depois, no programa)
+echo.
+choice /c 12345 /n /m " Qual IA você quer usar? Digite o número: "
+set "IA="
+if errorlevel 5 goto conferir
+if errorlevel 4 (set "IA=gemini" & set "IA_CMD=gemini" & set "IA_NOME=Gemini CLI" & set "IA_ENTRAR=gemini" & goto ia_escolhida)
+if errorlevel 3 (set "IA=antigravity" & set "IA_CMD=agy" & set "IA_NOME=Antigravity" & set "IA_ENTRAR=agy login" & goto ia_escolhida)
+if errorlevel 2 (set "IA=codex" & set "IA_CMD=codex" & set "IA_NOME=Codex" & set "IA_ENTRAR=codex login" & goto ia_escolhida)
+set "IA=claude" & set "IA_CMD=claude" & set "IA_NOME=Claude Code" & set "IA_ENTRAR=claude"
+
+:ia_escolhida
+rem Claude instalado mas fora do PATH ("claude não é reconhecido"): usa a pasta do instalador oficial; o instalar.mjs grava no PATH de vez
+if "%IA%"=="claude" (where claude >nul 2>nul || if exist "%USERPROFILE%\.local\bin\claude.exe" set "PATH=%PATH%;%USERPROFILE%\.local\bin")
+where %IA_CMD% >nul 2>nul
+if not errorlevel 1 (
+  echo  %IA_NOME% já está instalado.
+  goto ia_entrar
+)
+echo  O %IA_NOME% não está instalado.
+choice /c SN /m " Instalar o %IA_NOME% agora (instalador oficial)"
 if errorlevel 2 goto conferir
-powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"
-set "PATH=%PATH%;%USERPROFILE%\.local\bin"
+if "%IA%"=="claude" (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"
+  set "PATH=%PATH%;%USERPROFILE%\.local\bin"
+)
+if "%IA%"=="codex" call npm.cmd install -g @openai/codex --no-audit --no-fund --loglevel=error
+if "%IA%"=="gemini" call npm.cmd install -g @google/gemini-cli --no-audit --no-fund --loglevel=error
+if "%IA%"=="antigravity" powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://antigravity.google/cli/install.ps1 | iex"
+rem o npm põe os comandos em %APPDATA%\npm (já fica no PATH dos terminais novos; aqui acrescenta para esta janela)
+if exist "%APPDATA%\npm" set "PATH=%PATH%;%APPDATA%\npm"
+where %IA_CMD% >nul 2>nul
+if errorlevel 1 (
+  echo  Terminou a instalação do %IA_NOME%, mas esta janela ainda não enxerga o comando "%IA_CMD%".
+  echo  Depois de tudo, FECHE esta janela, abra um terminal e digite  %IA_ENTRAR%  para entrar com a sua conta.
+  goto conferir
+)
+
+:ia_entrar
+rem entrar na conta agora (abre o navegador). Claude e Gemini pedem o login ao abrir: para sair depois de entrar, digite /exit
+choice /c SN /m " Entrar agora na sua conta do %IA_NOME%"
+if errorlevel 2 goto conferir
+if "%IA%"=="claude" echo  Depois de entrar, digite  /exit  para voltar para a instalação.
+if "%IA%"=="gemini" echo  Depois de entrar, digite  /quit  para voltar para a instalação.
+call %IA_ENTRAR%
 
 :conferir
 rem ---------------------------------------------------------------- conferência final + modelos do Whisper
 echo.
 echo  [3/3] Conferindo tudo e baixando os modelos de reconhecimento de fala...
-node motor\instalar.mjs
+if defined IA (node motor\instalar.mjs --ia %IA%) else (node motor\instalar.mjs)
 if errorlevel 1 goto erro
 
 echo.
 echo  Pronto! Para abrir: dois cliques em "Abrir VolktraEditor.bat".
-where claude >nul 2>nul
-if not errorlevel 1 (
-  echo  Se for a primeira vez com o Claude Code, abra um terminal nesta pasta,
-  echo  digite  claude  e entre com a sua conta Claude.
-)
+echo  Para trocar de IA depois: no programa, menu lateral, "Assistente de IA"
+echo  (a IA nova precisa estar instalada: rode este instalador de novo e escolha ela).
 echo.
 pause
 exit /b 0

@@ -1,0 +1,361 @@
+// =====================================================================================
+// VolktraEditor — ASSISTENTES DE IA (qual IA faz o trabalho: Claude Code, Codex, Antigravity ou Gemini CLI)
+// O usuário escolhe a IA, o modelo e o esforço na tela (POST /api/claude/escolha) ou no instalador (motor\instalar.mjs --ia X).
+// A escolha fica em projetos\claude-escolha.json (a atualização não mexe em projetos\) e vale para TUDO que o app pede à IA:
+// Editar agora, ajustes, cortes (inclusive as rodadas automáticas da live), estilos, roteiro, YouTube, mesclar atualização.
+//
+// Cada IA é um ADAPTADOR: como chamar o programa dela sem janela (modo "agente" = edita arquivos e roda o motor;
+// modo "pergunta" = só devolve texto, sem ferramentas) e como ler o andamento (JSON linha a linha) num formato único:
+//   { tipo: 'init', modelo } · { tipo: 'pensando' } · { tipo: 'delta', texto } · { tipo: 'mensagem', texto }
+//   { tipo: 'ferramenta', nome, input } (nome/input no jeito do Claude: Bash{command}, Write/Edit/Read{file_path})
+//   { tipo: 'erro', texto } · { tipo: 'fim', ok, texto, custo, turnos, negados }
+// rodarIA() chama o adaptador e devolve { proc, fim: Promise<{ codigo, ok, texto, custo, turnos, negados, stderr }> }.
+//
+// Opções que mudam de versão para versão de cada programa só entram se o "--help" dele mostrar (temOpcao):
+// uma opção desconhecida faria o programa sair com erro e nada rodaria.
+// =====================================================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ARQ = path.join(RAIZ, 'projetos', 'claude-escolha.json');
+const MODELO_OK = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/; // vai na linha de comando: nada de espaço, aspas ou &|<>
+const aspas = (t) => `"${String(t).replace(/"/g, '')}"`;  // argumento com espaço (spawn com shell: true)
+
+// ---------------------------------------------------------------- programas instalados / opções que eles têm
+const cacheVersao = new Map(), cacheAjuda = new Map(), cacheModelos = new Map();
+function rodarCurto(cmd, args, timeout = 20_000) {
+  const r = spawnSync(cmd, args, { shell: true, encoding: 'utf8', windowsHide: true, timeout });
+  return { ok: r.status === 0, saida: `${r.stdout || ''}\n${r.stderr || ''}`.trim(), stdout: String(r.stdout || '') };
+}
+/** a IA está instalada? (cache: 10 min se achou, 1 min se não achou) → { ok, versao } */
+export function versaoIA(id) {
+  const A = ADAPTADORES[id]; if (!A) return { ok: false, versao: '' };
+  const c = cacheVersao.get(id);
+  if (c && Date.now() - c.em < (c.ok ? 600_000 : 60_000)) return c;
+  let r = { ok: false, saida: '' };
+  for (const args of A.versao) { r = rodarCurto(A.comando, args); if (r.ok && r.saida) break; }
+  const v = { em: Date.now(), ok: r.ok && !!r.saida, versao: r.ok ? (r.saida.match(/\d+\.\d+[\w.\-]*/)?.[0] || r.saida.split('\n')[0].slice(0, 60)) : '' };
+  cacheVersao.set(id, v);
+  return v;
+}
+export const iaInstalada = (id) => versaoIA(id).ok;
+/** o "--help" do programa (ou de um subcomando dele) mostra essa opção? */
+export function temOpcao(id, sub, opcao) {
+  const A = ADAPTADORES[id]; if (!A) return false;
+  const chave = `${id} ${sub.join(' ')}`;
+  let c = cacheAjuda.get(chave);
+  if (!c || (!c.ok && Date.now() - c.em > 60_000)) {
+    const r = rodarCurto(A.comando, [...sub, '--help']);
+    c = { em: Date.now(), ok: !!r.saida, texto: r.saida };
+    cacheAjuda.set(chave, c);
+  }
+  return new RegExp(`(^|[\\s,])${opcao.replace(/[-]/g, '\\-')}\\b`).test(c.texto);
+}
+
+// ---------------------------------------------------------------- ferramentas de outras IAs → o jeito do Claude (a tela descreve igual)
+function normalizarFerramenta(nome, p = {}) {
+  const n = String(nome || '').toLowerCase();
+  const cmd = p.command ?? p.CommandLine ?? p.commandLine ?? p.cmd;
+  const arq = p.file_path ?? p.absolute_path ?? p.path ?? p.TargetFile ?? p.AbsolutePath ?? p.filePath ?? '';
+  if (cmd && /shell|command|terminal|exec|bash|powershell/.test(n || 'shell'))
+    return { nome: 'Bash', input: { command: Array.isArray(cmd) ? cmd.join(' ') : String(cmd), description: p.description || p.Description || '' } };
+  if (/write|create/.test(n)) return { nome: 'Write', input: { file_path: String(arq) } };
+  if (/edit|replace|patch/.test(n)) return { nome: 'Edit', input: { file_path: String(arq) } };
+  if (/read|view/.test(n)) return { nome: 'Read', input: { file_path: String(arq) } };
+  if (/glob|grep|search|find|list/.test(n)) return { nome: 'Glob', input: {} };
+  return { nome: nome || 'ferramenta', input: p };
+}
+
+// ---------------------------------------------------------------- os adaptadores
+// Claude Code: o "agente" só lê/escreve arquivos e roda node (lista fechada de ferramentas, sem --dangerously-skip-permissions)
+const FERRAMENTAS_CLAUDE = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Skill',
+  'PowerShell(node:*)', 'PowerShell(Get-ChildItem:*)', 'PowerShell(Get-Content:*)',
+  'Bash(node:*)', 'Bash(ls:*)', 'Bash(cat:*)'];
+
+// Outras IAs não leem o CLAUDE.md nem têm a ferramenta "Skill": o pedido começa explicando onde estão as regras
+const PREAMBULO_OUTRAS = (nome) => [
+  `Você é o ${nome}, trabalhando no VolktraEditor. As regras do projeto estão no arquivo CLAUDE.md da pasta principal (escrito para o Claude Code,`,
+  'mas vale igual para você): LEIA O CLAUDE.md INTEIRO ANTES DE TUDO e siga. Onde ele ou as skills dizem "o Claude", entenda "você".',
+  'SKILLS: não existe ferramenta "Skill" para você. "Use a skill X" = leia .claude\\skills\\X\\SKILL.md (e o referencia.md da mesma pasta quando ela mandar).',
+  'Arquivos de área citados no CLAUDE.md (.claude\\docs\\*.md, premium\\docs\\kit.md): leia quando for mexer naquela área.',
+  'Comandos: só "node" (os scripts do motor). Não use git nem npm e não apague nada fora da pasta do projeto que está editando.',
+  '',
+].join('\n');
+
+const ADAPTADORES = {
+  claude: {
+    nome: 'Claude Code', curto: 'Claude', empresa: 'Anthropic', comando: 'claude', versao: [['--version']],
+    conta: 'conta Claude com assinatura Pro ou Max',
+    instalar: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"',
+    entrar: 'claude', // abre e pede para entrar na conta na primeira vez
+    modelos: { '': 'Padrão da conta', fable: 'Fable', opus: 'Opus — mais caprichado', sonnet: 'Sonnet — equilíbrio', haiku: 'Haiku — mais rápido, gasta menos' },
+    esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo — pensa mais, demora e gasta mais' },
+    esforcoOk: () => temOpcao('claude', [], '--effort'),
+    args(modo, { modelo, esforco }) {
+      const m = [...(modelo ? ['--model', modelo] : []), ...(esforco && this.esforcoOk() ? ['--effort', esforco] : [])];
+      return modo === 'agente'
+        ? ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', ...m, '--allowedTools', ...FERRAMENTAS_CLAUDE.map(aspas)]
+        : ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '""', '--no-session-persistence', ...m];
+    },
+    ler(j, s) {
+      const ev = [];
+      if (j.type === 'system' && j.subtype === 'init') ev.push({ tipo: 'init', modelo: j.model || '' });
+      if (j.type === 'stream_event') {
+        const x = j.event || {};
+        if (x.type === 'content_block_start' && x.content_block?.type === 'thinking') ev.push({ tipo: 'pensando' });
+        if (x.type === 'content_block_delta' && x.delta?.type === 'text_delta') { s.viuDelta = true; ev.push({ tipo: 'delta', texto: x.delta.text }); }
+      }
+      if (j.type === 'assistant') for (const c of j.message?.content || []) {
+        if (c.type === 'text' && c.text.trim() && !s.viuDelta) ev.push({ tipo: 'mensagem', texto: c.text.trim() });
+        if (c.type === 'tool_use') ev.push({ tipo: 'ferramenta', nome: c.name, input: c.input || {} });
+      }
+      if (j.type === 'result') ev.push({ tipo: 'fim', ok: !j.is_error && j.subtype === 'success', texto: j.result || '', custo: j.total_cost_usd ?? null, turnos: j.num_turns ?? null,
+        negados: (j.permission_denials || []).map((d) => d.tool_name + (d.tool_input?.command ? `: ${d.tool_input.command}` : '')).slice(0, 10) });
+      return ev;
+    },
+  },
+
+  // Codex CLI (OpenAI): codex exec --json, pedido pela entrada ("-"). Agente = sandbox workspace-write (só escreve na pasta do
+  // VolktraEditor) com rede liberada para o motor (o navegador do render fala com 127.0.0.1). Lê AGENTS.md, não o CLAUDE.md.
+  codex: {
+    nome: 'Codex', curto: 'Codex', empresa: 'OpenAI', comando: 'codex', versao: [['--version']],
+    conta: 'conta ChatGPT (Plus, Pro, Business...) ou chave da API da OpenAI',
+    instalar: 'npm.cmd install -g @openai/codex',
+    entrar: 'codex login',
+    modelos: { '': 'Padrão da conta' },
+    modelosDoPrograma: () => listarModelos('codex', ['debug', 'models']),
+    esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto' },
+    esforcoOk: () => true, // vai como configuração (-c), não como opção
+    args(modo, { modelo, esforco }) {
+      return ['exec', '--json', '--skip-git-repo-check',
+        ...(modo === 'agente' ? ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true']
+          : ['--sandbox', 'read-only', ...(temOpcao('codex', ['exec'], '--ephemeral') ? ['--ephemeral'] : [])]),
+        ...(modelo ? ['-m', modelo] : []), ...(esforco ? ['-c', `model_reasoning_effort=${esforco}`] : []), '-'];
+    },
+    preambulo: true,
+    ler(j, s) {
+      const ev = [], it = j.item || {};
+      if (j.type === 'thread.started') ev.push({ tipo: 'init', modelo: '' });
+      if (j.type === 'item.started' && it.type === 'command_execution') ev.push({ tipo: 'ferramenta', ...normalizarFerramenta('shell', { command: it.command }) });
+      if (j.type === 'item.completed') {
+        if (it.type === 'agent_message' && String(it.text || '').trim()) ev.push({ tipo: 'mensagem', texto: String(it.text).trim() });
+        if (it.type === 'reasoning') ev.push({ tipo: 'pensando' });
+        if (it.type === 'file_change') for (const c of it.changes || []) ev.push({ tipo: 'ferramenta', nome: c.kind === 'add' ? 'Write' : 'Edit', input: { file_path: c.path || '' } });
+        if (it.type === 'mcp_tool_call') ev.push({ tipo: 'ferramenta', nome: it.tool || 'ferramenta', input: {} });
+        if (it.type === 'web_search') ev.push({ tipo: 'ferramenta', nome: 'Pesquisa', input: { command: ' ', description: 'Pesquisando na internet' } });
+        if (it.type === 'error' && it.message) ev.push({ tipo: 'erro', texto: it.message });
+      }
+      if (j.type === 'turn.completed') s.turnos = (s.turnos || 0) + 1;
+      if (j.type === 'turn.failed') { s.falhou = true; ev.push({ tipo: 'erro', texto: j.error?.message || 'O Codex parou com erro.' }); }
+      if (j.type === 'error' && j.message) ev.push({ tipo: 'erro', texto: j.message });
+      return ev;
+    },
+  },
+
+  // Antigravity CLI (Google, comando "agy"): pedido pela entrada em stream-json ({"event":"user",...}), andamento em stream-json.
+  // Agente = --dangerously-skip-permissions (no modo sem janela o agy pula toda ação que pediria aprovação e ninguém aprova).
+  antigravity: {
+    nome: 'Antigravity', curto: 'Antigravity', empresa: 'Google', comando: 'agy', versao: [['--version'], ['help']],
+    conta: 'conta Google (plano do Antigravity) ou chave da API do Gemini',
+    instalar: 'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://antigravity.google/cli/install.ps1 | iex"',
+    entrar: 'agy login',
+    modelos: { '': 'Padrão da conta' },
+    modelosDoPrograma: () => listarModelos('antigravity', ['models']),
+    esforcos: { '': 'Padrão do modelo', low: 'Baixo — mais rápido, gasta menos', medium: 'Médio', high: 'Alto', xhigh: 'Muito alto', max: 'Máximo — pensa mais, demora e gasta mais' },
+    esforcoOk: () => temOpcao('antigravity', [], '--effort'),
+    args(modo, { modelo, esforco }) {
+      return ['--input-format', 'stream-json', '--output-format', 'stream-json',
+        ...(modo === 'agente' ? ['--dangerously-skip-permissions'] : []),
+        ...(modelo ? ['--model', modelo] : []), ...(esforco && this.esforcoOk() ? ['--effort', esforco] : [])];
+    },
+    entrada: (prompt) => JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n',
+    preambulo: true,
+    ler(j, s) {
+      const ev = [];
+      if (j.event === 'init') ev.push({ tipo: 'init', modelo: j.init?.model || '' });
+      if (j.event === 'step_update') {
+        const p = j.step_update || {};
+        if (p.step_type === 'agent_response' && p.text_delta) ev.push({ tipo: 'delta', texto: p.text_delta });
+        if (p.step_type === 'tool' && (p.tool_info || p.tool_name)) {
+          s.passos = s.passos || new Set();
+          if (!s.passos.has(p.step_index)) { s.passos.add(p.step_index); ev.push({ tipo: 'ferramenta', ...normalizarFerramenta(p.tool_info?.name || p.tool_name, p.tool_info?.parameters || {}) }); }
+        }
+      }
+      if (j.event === 'result') {
+        const r = j.result || {};
+        if (r.error) ev.push({ tipo: 'erro', texto: r.error.message || String(r.error) });
+        ev.push({ tipo: 'fim', ok: r.status === 'SUCCESS', texto: r.response || '', custo: null, turnos: r.num_turns ?? null });
+      }
+      return ev;
+    },
+  },
+
+  // Gemini CLI (Google): pedido pela entrada + "-p" curto (o -p é somado ao que vem pela entrada), andamento em stream-json.
+  // Agente = --approval-mode yolo (sem janela, o "default" recusa todo comando). Lê GEMINI.md, não o CLAUDE.md.
+  gemini: {
+    nome: 'Gemini CLI', curto: 'Gemini', empresa: 'Google', comando: 'gemini', versao: [['--version']],
+    conta: 'conta Google ou chave da API do Gemini',
+    instalar: 'npm.cmd install -g @google/gemini-cli',
+    entrar: 'gemini',
+    modelos: { '': 'Automático (padrão)', pro: 'Pro — mais caprichado', flash: 'Flash — mais rápido', 'flash-lite': 'Flash-Lite — o mais rápido, gasta menos' },
+    esforcos: { '': 'Padrão do modelo' },
+    esforcoOk: () => false,
+    args(modo, { modelo }) {
+      return ['--output-format', 'stream-json', '--approval-mode', modo === 'agente' ? 'yolo' : 'default',
+        ...(temOpcao('gemini', [], '--skip-trust') ? ['--skip-trust'] : []),
+        ...(modelo ? ['-m', modelo] : []), '-p', aspas('Siga o pedido acima.')]; // ASCII: passa pelo cmd do Windows
+
+    },
+    preambulo: true,
+    ler(j) {
+      const ev = [];
+      if (j.type === 'init') ev.push({ tipo: 'init', modelo: j.model || '' });
+      if (j.type === 'message' && j.role === 'assistant' && j.content) ev.push(j.delta ? { tipo: 'delta', texto: j.content } : { tipo: 'mensagem', texto: String(j.content).trim() });
+      if (j.type === 'tool_use') ev.push({ tipo: 'ferramenta', ...normalizarFerramenta(j.tool_name, j.parameters || {}) });
+      if (j.type === 'error') ev.push({ tipo: 'erro', texto: j.message || '' });
+      if (j.type === 'result') {
+        if (j.error) ev.push({ tipo: 'erro', texto: j.error.message || String(j.error) });
+        ev.push({ tipo: 'fim', ok: j.status === 'success', texto: '', custo: null, turnos: null });
+      }
+      return ev;
+    },
+  },
+};
+export const IAS = Object.keys(ADAPTADORES);
+export const adaptador = (id) => ADAPTADORES[id] || ADAPTADORES.claude;
+
+/** modelos que o próprio programa lista (codex debug models / agy models). Formato sem garantia: pega o que parece nome de modelo. */
+function listarModelos(id, args) {
+  const c = cacheModelos.get(id);
+  if (c && Date.now() - c.em < 600_000) return c.lista;
+  let lista = {};
+  if (iaInstalada(id)) {
+    const r = rodarCurto(ADAPTADORES[id].comando, args);
+    const nomes = new Set();
+    if (r.ok) {
+      try { // JSON: qualquer slug/id/model que pareça nome de modelo
+        const andar = (x) => { if (Array.isArray(x)) x.forEach(andar); else if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { if (/^(slug|id|model)$/.test(k) && typeof v === 'string' && MODELO_OK.test(v)) nomes.add(v); else andar(v); } };
+        andar(JSON.parse(r.stdout));
+      } catch { // texto: a 1ª palavra de cada linha
+        for (const l of r.stdout.split(/\r?\n/)) { const w = l.trim().replace(/^[-*•]\s*/, '').split(/\s+/)[0]; if (w && MODELO_OK.test(w) && /\d|-/.test(w)) nomes.add(w); }
+      }
+    }
+    lista = Object.fromEntries([...nomes].slice(0, 40).map((n) => [n, n]));
+  }
+  cacheModelos.set(id, { em: Date.now(), lista });
+  return lista;
+}
+export const modelosDe = (id) => ({ ...adaptador(id).modelos, ...(adaptador(id).modelosDoPrograma?.() || {}) });
+export const esforcosDe = (id) => ({ ...adaptador(id).esforcos });
+
+// ---------------------------------------------------------------- a escolha do usuário (IA + modelo + esforço)
+const limpar = (d = {}) => {
+  const ia = IAS.includes(String(d.ia || '')) ? String(d.ia) : 'claude';
+  const m = String(d.modelo ?? ''), e = String(d.esforco ?? '');
+  return {
+    ia,
+    // modelo listado pelo programa só é conferido pelo formato (a lista dele pode ainda não ter carregado)
+    modelo: Object.hasOwn(adaptador(ia).modelos, m) || (adaptador(ia).modelosDoPrograma && MODELO_OK.test(m)) ? m : '',
+    esforco: Object.hasOwn(adaptador(ia).esforcos, e) ? e : '',
+  };
+};
+let atual = null;
+export function escolha() {
+  if (!atual) { try { atual = limpar(JSON.parse(fs.readFileSync(ARQ, 'utf8'))); } catch { atual = limpar(); } }
+  return { ...atual };
+}
+export function salvarEscolha(d = {}) {
+  const antes = escolha();
+  // trocou de IA sem dizer modelo/esforço: volta para o padrão (o modelo de uma não existe na outra)
+  const base = d.ia && d.ia !== antes.ia ? { ia: d.ia, modelo: '', esforco: '' } : antes;
+  atual = limpar({ ...base, ...d });
+  try { fs.mkdirSync(path.dirname(ARQ), { recursive: true }); fs.writeFileSync(ARQ, JSON.stringify(atual, null, 1), 'utf8'); } catch {}
+  return escolha();
+}
+/** IA, modelo e esforço que valem para um pedido: o que veio no pedido (se servir para a IA escolhida) ou, se vazio, a escolha guardada */
+export function resolver(modelo = '', esforco = '') {
+  const g = escolha();
+  // aqui só vale modelo que a IA escolhida conhece (uma tela antiga pode mandar "opus" com o Codex escolhido)
+  const m = modelo && Object.hasOwn(modelosDe(g.ia), String(modelo)) ? String(modelo) : g.modelo;
+  const e = esforco && Object.hasOwn(esforcosDe(g.ia), String(esforco)) ? String(esforco) : g.esforco;
+  return { ia: g.ia, modelo: m, esforco: e };
+}
+export const nomeModelo = (ia, m) => String(modelosDe(ia)[m] || m || 'Padrão').split(' — ')[0];
+export const nomeEsforco = (ia, e) => String(esforcosDe(ia)[e] || 'Padrão do modelo').split(' — ')[0];
+
+/** tudo que a tela precisa para os seletores (GET /api/claude) */
+export function infoIA() {
+  const g = escolha(), A = adaptador(g.ia), v = versaoIA(g.ia);
+  const ias = Object.fromEntries(IAS.map((id) => { const x = ADAPTADORES[id], vi = versaoIA(id);
+    return [id, { nome: x.nome, curto: x.curto, empresa: x.empresa, instalado: vi.ok, versao: vi.versao, conta: x.conta, instalar: x.instalar, entrar: x.entrar }]; }));
+  return { ia: g.ia, nome: A.nome, curto: A.curto, instalado: v.ok, versao: v.versao, modelos: modelosDe(g.ia), esforcos: esforcosDe(g.ia),
+    esforcoSuportado: v.ok && Object.keys(A.esforcos).length > 1 && A.esforcoOk(), ias, escolha: g };
+}
+
+/** erro do programa → frase para o usuário */
+export function traduzirErroIA(ia, txt) {
+  const A = adaptador(ia), t = String(txt || '');
+  if (/not logged in|\/login|authenticat|unauthori[sz]ed|invalid api key|oauth|sign ?in|login required|\b401\b/i.test(t))
+    return `O ${A.nome} não está conectado à sua conta. Abra um terminal na pasta do VolktraEditor, digite  ${A.entrar}  e entre com a sua ${A.conta}. Depois tente de novo.`;
+  if (/usage limit|rate limit|limit reached|quota|overloaded|resource.?exhausted|\b429\b/i.test(t))
+    return `O limite de uso da sua conta (${A.nome}) acabou por agora, ou o serviço está ocupado. Espere um pouco e tente de novo.`;
+  if (/ENOENT|not recognized|não é reconhecido/i.test(t))
+    return `Não encontrei o ${A.nome} neste computador. Rode o "Instalar VolktraEditor.bat" e escolha essa IA (ou escolha outra no menu lateral).`;
+  return t.slice(0, 600);
+}
+
+// ---------------------------------------------------------------- rodar
+/**
+ * Chama a IA. modo 'agente' (pasta principal: lê/escreve arquivos e roda o motor) ou 'pergunta' (só texto, sem ferramentas).
+ * aoEvento recebe os eventos normalizados (ver o topo). Mensagens que chegam em pedaços ('delta') também saem inteiras
+ * como 'mensagem' (com deDeltas: true) antes de cada ferramenta e no fim.
+ */
+export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esforco = '', aoEvento = () => {} }) {
+  const A = adaptador(ia);
+  const texto = (A.preambulo && modo === 'agente' ? PREAMBULO_OUTRAS(A.nome) : '') + prompt;
+  const proc = spawn(A.comando, A.args(modo, { modelo, esforco }), { cwd, shell: true, windowsHide: true, env: { ...process.env } });
+  const s = {};
+  let resto = '', stderr = '', buffer = '', ultimo = '', final = null;
+  const erros = [];
+  const soltar = () => { const t = buffer.trim(); buffer = ''; if (t) { ultimo = t; aoEvento({ tipo: 'mensagem', texto: t, deDeltas: true }); } };
+  const tratar = (ev) => {
+    if (ev.tipo === 'delta') { buffer += ev.texto; aoEvento(ev); return; }
+    if (ev.tipo === 'mensagem') { buffer = ''; ultimo = ev.texto; aoEvento(ev); return; }
+    if (ev.tipo === 'ferramenta') { soltar(); aoEvento(ev); return; }
+    if (ev.tipo === 'erro') { if (ev.texto) erros.push(ev.texto); aoEvento(ev); return; }
+    if (ev.tipo === 'fim') { soltar(); final = ev; return; }
+    aoEvento(ev);
+  };
+  proc.stdout.on('data', (b) => {
+    resto += b.toString('utf8');
+    const linhas = resto.split('\n'); resto = linhas.pop();
+    for (const l of linhas) { let j; try { j = JSON.parse(l); } catch { continue; } for (const ev of A.ler(j, s)) tratar(ev); }
+  });
+  proc.stderr.on('data', (b) => { stderr += b.toString('utf8'); if (stderr.length > 20000) stderr = stderr.slice(-20000); });
+  proc.stdin.on('error', () => {});
+  proc.stdin.end(texto && A.entrada ? A.entrada(texto) : texto);
+  const fim = new Promise((ok) => {
+    let feito = false;
+    const acabar = (codigo, extra = '') => {
+      if (feito) return; feito = true;
+      if (resto.trim()) { try { for (const ev of A.ler(JSON.parse(resto), s)) tratar(ev); } catch {} }
+      soltar();
+      const okFinal = codigo === 0 && !s.falhou && (final ? final.ok !== false : true);
+      ok({ codigo, ok: okFinal, texto: (final?.texto || ultimo || '').trim(), custo: final?.custo ?? null, turnos: final?.turnos ?? s.turnos ?? null,
+        negados: final?.negados || [], erros, stderr: (stderr + extra).trim() });
+    };
+    proc.on('close', (codigo) => acabar(codigo));
+    proc.on('error', (err) => acabar(-1, '\n' + err.message));
+  });
+  return { proc, fim };
+}
+
+/** mata a IA e tudo que ela abriu (ffmpeg, navegador...) */
+export function pararIA(proc) {
+  if (!proc?.pid) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { windowsHide: true });
+  else proc.kill('SIGTERM');
+}

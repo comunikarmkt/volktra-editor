@@ -1,28 +1,22 @@
 // =====================================================================================
 // VolktraEditor — EDITAR PELA INTERFACE (botão "Editar agora")
-// O servidor chama o Claude Code do próprio usuário em modo automático (claude -p), na pasta principal,
-// pedindo para editar video-<id> seguindo o CLAUDE.md. O andamento é lido ao vivo (stream-json)
+// O servidor chama a IA escolhida pelo usuário (Claude Code, Codex, Antigravity ou Gemini CLI: interface\ias.mjs) em modo automático,
+// na pasta principal, pedindo para editar video-<id> seguindo o CLAUDE.md. O andamento é lido ao vivo (stream-json)
 // e guardado em video-<id>\trabalho\claude.json (a tela consulta por /api/projetos/<id>/edicao).
 //
 // - Um vídeo por vez (fila). Cancelar mata o processo.
-// - Permissões: só lê/escreve arquivos na pasta do VolktraEditor e roda comandos "node" (os scripts do motor).
-//   Não usa --dangerously-skip-permissions.
+// - Permissões: cada IA tem as suas (interface\ias.mjs). Claude: só lê/escreve arquivos e roda "node", sem --dangerously-skip-permissions.
 // - O Claude não pode fazer perguntas (ninguém responde): decide e lista as dúvidas no resumo final.
 // =====================================================================================
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 
-// node = scripts do motor; Get-ChildItem/Get-Content/ls/cat = só leitura (o Claude usa para olhar as pastas)
-// Skill = as skills do projeto (.claude\skills: editar-video, escutar-fala, audio, motion-graphics, video-tutorial, video-animado, conferir-video)
-const FERRAMENTAS = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Skill',
-  'PowerShell(node:*)', 'PowerShell(Get-ChildItem:*)', 'PowerShell(Get-Content:*)',
-  'Bash(node:*)', 'Bash(ls:*)', 'Bash(cat:*)'];
+// QUAL IA faz o trabalho (Claude Code, Codex, Antigravity, Gemini CLI), modelo e esforço: interface\ias.mjs
+// (lá ficam também as permissões de cada uma: no Claude, só ler/escrever arquivos e rodar node)
 const MAX_ETAPAS = 300;
-// modelo e esforço que o usuário escolhe na tela: lista e escolha guardada em interface\claude-escolha.mjs
-import { MODELOS, ESFORCOS, resolver, argsModelo, esforcoSuportado } from './claude-escolha.mjs';
+import { resolver, adaptador, iaInstalada, infoIA, rodarIA, pararIA, traduzirErroIA, nomeModelo, nomeEsforco, escolha as escolhaIA } from './ias.mjs';
 import { PASTA_PREMIUM } from '../motor/premium.mjs';
-export { MODELOS };
 
 // opcoes (para usar o mesmo motor em outras tarefas, ex.: "Importar biblioteca" = criar um estilo novo):
 //   prefixo  pasta de cada trabalho em projetos\ (video-<id>, estilo-<id>)
@@ -44,7 +38,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
   function anotarHistorico(id, e) {
     if (!e.inicio || !e.fim || e.cancelado) return;
     let h = []; try { h = JSON.parse(fs.readFileSync(ARQ_HIST, 'utf8')); } catch { }
-    h.push({ tipo: tipoDe(id), ajuste: !!e.ajuste, ok: e.status === 'pronto', segundos: Math.round((e.fim - e.inicio) / 1000), turnos: e.resultado?.turnos ?? null, custo: e.resultado?.custo ?? null, modelo: e.modelo || '', data: new Date(e.fim).toISOString().slice(0, 10) });
+    h.push({ tipo: tipoDe(id), ajuste: !!e.ajuste, ok: e.status === 'pronto', segundos: Math.round((e.fim - e.inicio) / 1000), turnos: e.resultado?.turnos ?? null, custo: e.resultado?.custo ?? null, ia: e.ia || 'claude', modelo: e.modelo || '', data: new Date(e.fim).toISOString().slice(0, 10) });
     try { fs.writeFileSync(ARQ_HIST, JSON.stringify(h.slice(-300))); } catch { }
   }
   // 1ª vez: começa com as edições que já estão nos claude.json dos projetos (a atual e o "historico" de cada um)
@@ -88,14 +82,8 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     if (e.etapas.length > MAX_ETAPAS) e.etapas.splice(0, e.etapas.length - MAX_ETAPAS);
   };
 
-  // o Claude Code está instalado? (cache de 1 min)
-  let cacheClaude = null;
-  function claudeInstalado() {
-    if (cacheClaude && Date.now() - cacheClaude.em < 60_000) return cacheClaude.ok;
-    const r = spawnSync('claude', ['--version'], { shell: true, encoding: 'utf8', windowsHide: true });
-    cacheClaude = { em: Date.now(), ok: r.status === 0 && /\d+\.\d+/.test(r.stdout || ''), versao: (r.stdout || '').trim() };
-    return cacheClaude.ok;
-  }
+  // a IA escolhida está instalada? (cache em interface\ias.mjs)
+  const claudeInstalado = () => iaInstalada(escolhaIA().ia);
 
   function montarPrompt(id, ajuste, temSaida) {
     const base = [
@@ -216,13 +204,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     return nome;
   }
 
-  function traduzirErro(txt) {
-    const t = String(txt || '');
-    if (/not logged in|\/login|authentication|invalid api key|oauth/i.test(t)) return 'O Claude Code não está conectado à sua conta. Abra um terminal na pasta do VolktraEditor, digite  claude  e entre com a sua conta. Depois tente de novo.';
-    if (/usage limit|rate limit|limit reached|quota|overloaded/i.test(t)) return 'O limite de uso da sua conta Claude acabou por agora (ou o serviço está ocupado). Espere um pouco e clique em "Tentar de novo".';
-    if (/ENOENT|not recognized|não é reconhecido/i.test(t)) return 'Não encontrei o Claude Code neste computador. Rode o "Instalar VolktraEditor.bat" de novo.';
-    return t.slice(0, 600) || 'A edição parou sem explicar o motivo.';
-  }
+  const traduzirErro = (ia, txt) => traduzirErroIA(ia, txt) || 'A edição parou sem explicar o motivo.';
 
   function proximo() {
     if (rodando || !fila.length) return;
@@ -319,7 +301,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     delete e.progresso;
     if (e.cancelado) return false;
     if (r.codigo !== 0) { e.erro = 'O reconhecimento da fala parou: ' + r.ultimas.slice(-3).join(' ').slice(0, 400); return false; }
-    etapa(e, 'sistema', formato === 'cortes' ? 'Fala reconhecida.' : 'Fala reconhecida. Agora o Claude escolhe e monta.'); gravar(id);
+    etapa(e, 'sistema', formato === 'cortes' ? 'Fala reconhecida.' : 'Fala reconhecida. Agora a IA escolhe e monta.'); gravar(id);
     return formato === 'cortes' ? prepararImagem(id, e, P, fonte) : true;
   }
 
@@ -345,7 +327,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     });
     delete e.progresso;
     if (e.cancelado) return false;
-    etapa(e, 'sistema', r.codigo === 0 ? 'Fundo e rosto prontos. Agora o Claude monta a edição.' : 'Não consegui trocar o fundo/esconder o rosto: ' + r.ultimas.slice(-2).join(' ').slice(0, 300)); gravar(id);
+    etapa(e, 'sistema', r.codigo === 0 ? 'Fundo e rosto prontos. Agora a IA monta a edição.' : 'Não consegui trocar o fundo/esconder o rosto: ' + r.ultimas.slice(-2).join(' ').slice(0, 300)); gravar(id);
     return true;
   }
 
@@ -365,43 +347,32 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     });
     delete e.progresso;
     if (e.cancelado) return false;
-    etapa(e, 'sistema', r.codigo === 0 ? 'Imagem medida. Agora o Claude escolhe e monta.' : 'Não consegui medir a imagem (segue só com a fala e o áudio).'); gravar(id);
+    etapa(e, 'sistema', r.codigo === 0 ? 'Imagem medida. Agora a IA escolhe e monta.' : 'Não consegui medir a imagem (segue só com a fala e o áudio).'); gravar(id);
     return true;
   }
 
   function chamarClaude(id, e) {
-    etapa(e, 'sistema', 'Chamando o Claude...');
+    const ia = e.ia || escolhaIA().ia, A = adaptador(ia);
+    etapa(e, 'sistema', `Chamando o ${A.nome}...`);
     gravar(id);
 
     const saidaAntes = (() => { try { return fs.statSync(path.join(pasta(id), SAIDA(id))).mtimeMs; } catch { return 0; } })();
-    const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits',
-      ...argsModelo(e.modelo || '', e.esforco || ''),
-      '--allowedTools', ...FERRAMENTAS.map((f) => `"${f}"`)];
-    const proc = spawn('claude', args, { cwd: RAIZ, shell: true, windowsHide: true, env: { ...process.env } });
+    // o pedido vai pela entrada (sem problema de aspas); cada IA tem o seu jeito de chamar e de contar o andamento (interface\ias.mjs)
+    const { proc, fim } = rodarIA({ ia, modo: 'agente', cwd: RAIZ, modelo: e.modelo || '', esforco: e.esforco || '',
+      prompt: (opcoes.prompt || montarPrompt)(id, e.ajuste, saidaAntes > 0),
+      aoEvento(ev) {
+        if (ev.tipo === 'init') etapa(e, 'sistema', `${A.nome} conectado${ev.modelo ? ` (${ev.modelo})` : ''}`);
+        else if (ev.tipo === 'mensagem') etapa(e, 'claude', ev.texto);
+        else if (ev.tipo === 'ferramenta') etapa(e, 'acao', descreverFerramenta(ev.nome, ev.input));
+        else if (ev.tipo === 'erro' && ev.texto) etapa(e, 'sistema', `${A.curto}: ${String(ev.texto).slice(0, 300)}`);
+        else return;
+        gravar(id);
+      } });
     rodando = { id, proc };
-    // o pedido vai pela entrada (sem problema de aspas)
-    proc.stdin.end((opcoes.prompt || montarPrompt)(id, e.ajuste, saidaAntes > 0));
-
-    let resto = '', stderr = '', ultimoTexto = '';
-    proc.stdout.on('data', (b) => {
-      resto += b.toString('utf8');
-      const linhas = resto.split('\n'); resto = linhas.pop();
-      for (const l of linhas) {
-        let j; try { j = JSON.parse(l); } catch { continue; }
-        if (j.type === 'system' && j.subtype === 'init') etapa(e, 'sistema', `Claude conectado${j.model ? ` (${j.model})` : ''}`);
-        if (j.type === 'assistant') for (const c of j.message?.content || []) {
-          if (c.type === 'text' && c.text.trim()) { ultimoTexto = c.text.trim(); etapa(e, 'claude', ultimoTexto); }
-          if (c.type === 'tool_use') etapa(e, 'acao', descreverFerramenta(c.name, c.input));
-        }
-        if (j.type === 'result') {
-          e.resultado = { ok: !j.is_error && j.subtype === 'success', texto: j.result || ultimoTexto, custo: j.total_cost_usd ?? null, turnos: j.num_turns ?? null };
-          if (j.permission_denials?.length) e.negados = j.permission_denials.map((d) => d.tool_name + (d.tool_input?.command ? `: ${d.tool_input.command}` : '')).slice(0, 10);
-        }
-      }
-      gravar(id);
-    });
-    proc.stderr.on('data', (b) => { stderr += b.toString('utf8'); if (stderr.length > 20000) stderr = stderr.slice(-20000); });
-    proc.on('close', (codigo) => {
+    fim.then((r) => {
+      e.resultado = { ok: r.ok, texto: r.texto, custo: r.custo, turnos: r.turnos };
+      if (r.negados?.length) e.negados = r.negados;
+      const stderr = [...r.erros, r.stderr].filter(Boolean).join('\n'), codigo = r.codigo;
       rodando = null;
       const agora = (() => { try { return fs.statSync(path.join(pasta(id), SAIDA(id))).mtimeMs; } catch { return 0; } })();
       const gerou = agora > saidaAntes;
@@ -413,7 +384,8 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       else {
         e.status = 'erro';
         e.resumo = e.resultado?.texto || null;
-        e.erro = traduzirErro(e.resultado?.ok ? (e.resultado.texto || `O Claude terminou, mas o ${SAIDA(id)} não foi gerado.`) : (e.resultado?.texto || stderr || `código ${codigo}`));
+        e.erro = traduzirErro(ia, e.resultado?.ok ? (e.resultado.texto || `O ${A.nome} terminou, mas o ${SAIDA(id)} não foi gerado.`)
+          : [stderr, e.resultado?.texto].filter(Boolean).join('\n') || `código ${codigo}`);
       }
       etapa(e, 'sistema', e.status !== 'pronto' ? 'A edição parou.' : gerou ? (opcoes.textoPronto || 'Vídeo pronto!') : 'Conferido: o vídeo já estava ok (não precisou refazer).');
       gravar(id);
@@ -421,7 +393,6 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       atualizarPedido(id, e.status);
       proximo();
     });
-    proc.on('error', (err) => { etapa(e, 'sistema', err.message); });
   }
 
   function atualizarPedido(id, status) {
@@ -433,8 +404,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     claudeInstalado,
     /** tem edição rodando ou na fila? (o programa não fecha no meio dela) */
     ocupado: () => !!rodando || fila.length > 0,
-    infoClaude: () => (claudeInstalado(), { instalado: cacheClaude.ok, versao: cacheClaude.versao, modelos: MODELOS, esforcos: ESFORCOS,
-      esforcoSuportado: cacheClaude.ok && esforcoSuportado() }),
+    infoClaude: infoIA,
     // estado para a tela (com a posição na fila)
     estado(id) {
       const e = ler(id); if (!e) return null;
@@ -446,17 +416,17 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     esquecer(id) { if (rodando?.id === id || fila.includes(id)) return false; trabalhos.delete(id); return true; },
     iniciar(id, ajuste = '', modeloPedido = '', esforcoPedido = '') {
       // vale o que o usuário escolheu na hora do pedido (vazio = a escolha guardada da tela)
-      const { modelo, esforco } = resolver(modeloPedido, esforcoPedido);
+      const { ia, modelo, esforco } = resolver(modeloPedido, esforcoPedido);
       if (!fs.existsSync(path.join(pasta(id), 'pedido.json')) && !fs.existsSync(path.join(pasta(id), 'edicao.json'))) throw new Error('Essa pasta não tem pedido.json.');
       const atual = ler(id);
       if (atual && (atual.status === 'editando' || atual.status === 'na-fila')) throw new Error('Esse vídeo já está sendo editado.');
-      if (!claudeInstalado()) throw new Error('Não encontrei o Claude Code neste computador. Rode o "Instalar VolktraEditor.bat".');
+      if (!iaInstalada(ia)) throw new Error(traduzirErroIA(ia, 'ENOENT'));
       const historico = atual?.historico || [];
       if (atual?.fim) historico.push({ inicio: atual.inicio, fim: atual.fim, status: atual.status, ajuste: atual.ajuste || null });
-      const e = { status: 'na-fila', pedidoEm: Date.now(), ajuste: String(ajuste || '').trim().slice(0, 2000) || null, modelo: modelo || null, esforco: esforco || null, etapas: [], historico: historico.slice(-20) };
+      const e = { status: 'na-fila', pedidoEm: Date.now(), ajuste: String(ajuste || '').trim().slice(0, 2000) || null, ia, modelo: modelo || null, esforco: esforco || null, etapas: [], historico: historico.slice(-20) };
       trabalhos.set(id, e);
-      etapa(e, 'sistema', (e.ajuste ? `Ajuste pedido: ${e.ajuste}` : 'Edição pedida') + ` · modelo: ${MODELOS[modelo].split(' — ')[0]}`
-        + ` · esforço: ${ESFORCOS[esforco].split(' — ')[0]}`);
+      etapa(e, 'sistema', (e.ajuste ? `Ajuste pedido: ${e.ajuste}` : 'Edição pedida') + ` · IA: ${adaptador(ia).nome}`
+        + ` · modelo: ${nomeModelo(ia, modelo)} · esforço: ${nomeEsforco(ia, esforco)}`);
       gravar(id);
       atualizarPedido(id, 'na-fila');
       fila.push(id);

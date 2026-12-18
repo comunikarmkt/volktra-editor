@@ -1,0 +1,40 @@
+# Assistentes de IA (Claude Code, Codex, Antigravity, Gemini CLI)
+
+O usuário escolhe QUAL IA faz o trabalho do programa: no instalador (pergunta 1–5) ou no menu lateral ("Assistente de IA").
+Vale para tudo que o app pede à IA: Editar agora, ajustes, cortes (e rodadas da live), estilos, cenas, roteiro, YouTube, mesclar atualização.
+
+## Onde fica
+- **`interface\ias.mjs`**: um ADAPTADOR por IA (comando, como instalar/entrar, modelos, esforços, argumentos do modo "agente" e do
+  modo "pergunta", e a leitura do andamento em JSON linha a linha) + a escolha guardada (`projetos\claude-escolha.json`:
+  `{ ia, modelo, esforco }`) + `rodarIA()` (chama e devolve eventos num formato único) + `traduzirErroIA()`.
+- `interface\edicao-claude.mjs` (agente) e `interface\roteiro-claude.mjs` → `perguntarClaude()` (pergunta) só usam o `rodarIA`.
+  IA nova = um adaptador novo no `ias.mjs`; o resto do programa não muda.
+- Rotas: `GET /api/claude` (IA escolhida, as instaladas, modelos e esforços dela) e `POST /api/claude/escolha { ia?, modelo?, esforco? }`.
+  Trocar de IA zera modelo e esforço. Modelo de outra IA mandado por uma tela antiga é ignorado (`resolver`).
+- Instalador: `Instalar VolktraEditor.bat` pergunta a IA, instala se faltar, oferece entrar na conta e chama `motor\instalar.mjs --ia <id>`.
+
+## Como cada uma roda (sem janela)
+| IA | Comando | Agente | Pergunta | Andamento |
+|---|---|---|---|---|
+| Claude Code | `claude -p` | `--permission-mode acceptEdits` + lista fechada de ferramentas (só node) | `--tools ""` | stream-json |
+| Codex | `codex exec --json -` | `--sandbox workspace-write` + rede liberada (render fala com 127.0.0.1) | `--sandbox read-only --ephemeral` | JSONL (`item.*`, `turn.*`) |
+| Antigravity | `agy --input-format stream-json --output-format stream-json` | `--dangerously-skip-permissions` | sem permissões (o agy pula as ações) | `init` / `step_update` / `result` |
+| Gemini CLI | `gemini -o stream-json -p "Siga o pedido acima."` (pedido pela entrada) | `--approval-mode yolo` | `--approval-mode default` | `init` / `message` / `tool_use` / `result` |
+
+- As outras IAs **não leem o CLAUDE.md nem têm a ferramenta Skill**: no modo agente o pedido começa com um preâmbulo
+  (`PREAMBULO_OUTRAS`) mandando ler o CLAUDE.md e tratar "use a skill X" como "leia `.claude\skills\X\SKILL.md`".
+- Opção que depende da versão do programa só entra se o `--help` dele mostrar (`temOpcao`): opção desconhecida = erro e nada roda.
+- Modelos do Codex e do Antigravity vêm do próprio programa (`codex debug models`, `agy models`); sem eles, só "Padrão da conta".
+- Gemini CLI não escolhe esforço (o seletor fica desligado).
+
+## Situação
+- Claude Code: testado pelo módulo novo (pergunta e agente).
+- **Codex, Antigravity e Gemini CLI: escritos pela documentação oficial, AINDA NÃO RODARAM.** Roteiro do 1º teste de cada um:
+  1. instalar e entrar na conta (`codex login` / `agy login` / `gemini`); escolher no menu lateral;
+  2. Roteiro (menu Roteiro) → confere o modo pergunta e a leitura do texto ao vivo;
+  3. "Editar agora" num vídeo curto de teste → confere: lê o CLAUDE.md e as skills, roda o motor (render com navegador e ffmpeg
+     dentro do sandbox do Codex), as etapas aparecem na tela, o resultado sai e o resumo final chega;
+  4. cancelar no meio (o taskkill mata a IA e o que ela abriu).
+- Pontos a conferir no teste: nomes dos campos do JSON de cada um (`ler()` de cada adaptador), se o Codex no Windows deixa o
+  render rodar com `workspace-write`, e se o Antigravity aceita o pedido só pela entrada. Gemini e Antigravity no agente rodam sem
+  pedir aprovação (o Claude tem lista fechada): trocar por regras de permissão deles quando der.
