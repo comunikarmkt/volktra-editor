@@ -17,12 +17,15 @@ import { spawn, spawnSync } from 'node:child_process';
 const MAX_ETAPAS = 300;
 import { resolver, adaptador, iaInstalada, infoIA, rodarIA, pararIA, traduzirErroIA, nomeModelo, nomeEsforco, escolha as escolhaIA } from './ias.mjs';
 import { PASTA_PREMIUM } from '../motor/premium.mjs';
+import { lerPerfil, blocoVideoDoPerfil } from './perfis.mjs';
 
 // opcoes (para usar o mesmo motor em outras tarefas, ex.: "Importar biblioteca" = criar um estilo novo):
 //   prefixo  pasta de cada trabalho em projetos\ (video-<id>, estilo-<id>)
 //   saida    arquivo que precisa existir no fim para dar "pronto" (video_editado.mp4, exemplo.mp4), ou função (id) => arquivo
 //            (cortes = cortes/cortes.json, carrossel = carrossel/carrossel.json)
 //   prompt   (id, ajuste, temSaida) => texto do pedido para o Claude
+//   tipo     nome do tipo no histórico de tempo/custo (ex.: 'perfil'); vazio = pelo prefixo ou pelo pedido
+//   aoTerminar (id, estado, { etapa }) => chamado quando a IA termina (antes de gravar o estado final)
 export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes = {}) {
   const PREFIXO = opcoes.prefixo || 'video-';
   const SAIDA = (id) => (typeof opcoes.saida === 'function' ? opcoes.saida(id) : opcoes.saida) || 'video_editado.mp4';
@@ -34,7 +37,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
   const arqEstado = (id) => path.join(pasta(id), 'trabalho', 'claude.json');
   // HISTÓRICO das edições (projetos/historico-claude.json): tempo, interações e custo equivalente de cada uma → previsão antes da próxima
   const ARQ_HIST = path.join(PROJETOS, 'historico-claude.json');
-  const tipoDe = (id) => { if (PREFIXO !== 'video-') return PREFIXO.replace(/-$/, ''); try { const p = JSON.parse(fs.readFileSync(path.join(pasta(id), 'pedido.json'), 'utf8')); return p.tipo === 'cortes' || p.tipo === 'carrossel' ? p.tipo : p.formato || p.tipo || 'video'; } catch { return 'video'; } };
+  const tipoDe = (id) => { if (opcoes.tipo) return opcoes.tipo; if (PREFIXO !== 'video-') return PREFIXO.replace(/-$/, ''); try { const p = JSON.parse(fs.readFileSync(path.join(pasta(id), 'pedido.json'), 'utf8')); return p.tipo === 'cortes' || p.tipo === 'carrossel' ? p.tipo : p.formato || p.tipo || 'video'; } catch { return 'video'; } };
   function anotarHistorico(id, e) {
     if (!e.inicio || !e.fim || e.cancelado) return;
     let h = []; try { h = JSON.parse(fs.readFileSync(ARQ_HIST, 'utf8')); } catch { }
@@ -87,7 +90,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
   // a IA escolhida está instalada? (cache em interface\ias.mjs)
   const claudeInstalado = () => iaInstalada(escolhaIA().ia);
 
-  function montarPrompt(id, ajuste, temSaida) {
+  function montarPrompt(id, ajuste, temSaida, est = {}) {
     const base = [
       'Você está rodando SOZINHO, chamado pelo botão "Editar agora" da interface do VolktraEditor.',
       'Não há ninguém para responder perguntas: nunca pergunte nada, decida da melhor forma e anote as dúvidas.',
@@ -97,8 +100,11 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       'Use as skills do projeto: editar-video (roteiro geral), escutar-fala, motion-graphics, audio, video-tutorial, video-animado (pedido com tipo \"animado\": vídeo feito do zero) e, no fim, conferir-video.',
       'Pedido com tipo "cortes" (vídeo longo → vários curtos) ou "carrossel" (post em imagens): siga a skill com esse nome (cortes / carrossel) e o referencia.md da pasta dela.',
       'Vídeo animado: siga a seção "Estilo x roteiro" da skill video-animado. Com estilo escolhido, ele guia o vídeo inteiro, mas TUDO o que o roteiro',
-      'pedir a mais (cena 3D, giro, cards, tempos, textos, transições) também entra. Com "estilo": "livre", siga o roteiro momento a momento.',
+      'pedir a mais (cena 3D, giro, cards, tempos, textos, transições) também entra.',
       'No fim, confira item por item se cada pedido do roteiro aparece no vídeo; o que não deu para fazer vai na última mensagem.',
+      'NÃO MUDE O QUE O PROGRAMA JÁ FAZ (arquivos de motor\\ e interface\\: volume final -14 LUFS, padrões do topo do editar.mjs, conferir.mjs...) por causa',
+      'de um vídeo, de um ajuste ou de um perfil. Se o pedido esbarrar num limite do programa, faça o mais próximo no edicao.json e explique o limite',
+      'na última mensagem (o dono decide se o programa muda). Criar coisa nova continua valendo (cena do usuário em cenas\\, como a skill manda).',
       'Nunca deixe comando rodando em segundo plano para esperar depois: rode e espere terminar. O fim de um script é o código de saída',
       '(nunca procure "erro" no texto da saída: a fala do vídeo pode ter "erro"/"errou").',
       'Vídeo longo (mais de 10 min): para olhar o enquadramento use  node motor\\folha.mjs --pasta video-X --de <vídeo> --quadros 8  (rápido).',
@@ -118,6 +124,20 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     ];
     const ped = (() => { try { return JSON.parse(fs.readFileSync(path.join(pasta(id), 'pedido.json'), 'utf8')); } catch { return {}; } })();
     const ehCortes = ped.tipo === 'cortes';
+    // ESTILO LIVRE: o usuário é o diretor. Executar exatamente o que ele descreveu e provar isso no livre-checklist.md
+    if (ped.estilo === 'livre') base.push(
+      'ESTILO LIVRE (pedido.estilo = "livre"): o usuário é o DIRETOR e o roteiro é a planta do vídeo. Execute EXATAMENTE o que ele descreveu',
+      '(skill video-animado, "Estilo x roteiro", item 2): cada momento vira cena(s) no edicao.json, NA ORDEM e NO TEMPO pedidos (sem narração: "dur" para',
+      'bater os tempos, conferido com --tempos; com narração: na frase que fala daquilo). Não troque um pedido por uma ideia "melhor", não junte nem pule',
+      'momentos e não ponha cenas suas no meio que mudem o que ele pediu. Você só decide o que ele NÃO disse (e do jeito que combine com o que ele disse).',
+      ...(Array.isArray(ped.momentos) && ped.momentos.length ? ['MOMENTOS que ele marcou na tela (pedido.momentos; valem junto com o roteiro):',
+        ...ped.momentos.map((m, i) => `  ${i + 1}. ${m.de || m.ate ? `[${m.de || '?'}–${m.ate || '?'}] ` : ''}${m.texto}`)] : []),
+      'Antes do render final, escreva trabalho\\livre-checklist.md: uma linha por momento/pedido, com o tempo no vídeo e [feito] ou [feito diferente: por quê]',
+      'ou [não deu: por quê]. Confira na folha (folha.mjs --de final) antes de marcar [feito]. Na última mensagem, resuma essa lista (o que não foi [feito] primeiro).');
+    // PERFIL DO CANAL: o vídeo segue o padrão do canal (interface\perfis.mjs; projetos\perfis\<id>\)
+    const perfil = ped.perfilCanal ? lerPerfil(ped.perfilCanal) : null;
+    if (perfil) base.push('', ...blocoVideoDoPerfil(perfil, ped), '');
+    else if (ped.perfilCanal) base.push(`O pedido cita o perfil de canal "${ped.perfilCanal}", mas ele não existe mais: siga só o pedido e avise no fim.`);
     // modelo pronto do Kit Premium escolhido no formulário (premium\\modelos\\<id>.json = edição por área; premium\\carrossel\\<id>.json = carrossel)
     const arqModelo = ped.modelo ? ['modelos', 'carrossel'].map((d) => path.join(PASTA_PREMIUM, d, ped.modelo + '.json')).find((f) => fs.existsSync(f)) : null;
     if (arqModelo && ped.tipo === 'carrossel') base.push(
@@ -155,7 +175,12 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       ? [`O vídeo da pasta projetos\\video-${id} JÁ FOI EDITADO. O usuário pediu este ajuste:`, `«${ajuste}»`,
         'Leia o edicao.json atual. PRIMEIRO veja se esse ajuste já está feito (no edicao.json e no video_editado.mp4, olhando os quadros com folha.mjs --de final).',
         'Se JÁ estiver feito, não gere o vídeo de novo: só confira (skill conferir-video) e diga que já estava assim.',
-        'Se não estiver, faça o ajuste (no edicao.json ou no que for preciso, sempre seguindo o CLAUDE.md) e gere o video_editado.mp4 de novo.']
+        'Se não estiver, faça o ajuste (no edicao.json ou no que for preciso, sempre seguindo o CLAUDE.md) e gere o video_editado.mp4 de novo.',
+        ...(est.guardarNoPerfil && perfil ? [
+          `O usuário marcou "⭐ Guardar no perfil": este ajuste passa a valer para TODOS os próximos vídeos do canal «${perfil.nome}».`,
+          'Depois de fazer o ajuste, escreva em trabalho\\regra-perfil.txt a REGRA GERAL em 1 ou 2 frases, no imperativo, sem citar o conteúdo deste vídeo',
+          '(ex.: o pedido "abaixa a música, tá alta" vira "Música fixa em 3% o vídeo todo"). Se a regra contradiz uma regra antiga do canal, diga qual na',
+          'última mensagem (a nova vale; o app troca o modelo aprovado do canal por este vídeo).'] : [])]
       : temSaida
       ? [`O vídeo da pasta projetos\\video-${id} JÁ ESTÁ PRONTO (o resultado já existe: video_editado.mp4, ou a pasta cortes\\ ou carrossel\\). NÃO refaça a edição:`,
         'só VALIDE se está ok — siga a skill conferir-video (conferir.mjs + folha.mjs --de final) e compare com o pedido.json, o roteiro.txt e o CLAUDE.md.',
@@ -361,7 +386,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
     const saidaAntes = (() => { try { return fs.statSync(path.join(pasta(id), SAIDA(id))).mtimeMs; } catch { return 0; } })();
     // o pedido vai pela entrada (sem problema de aspas); cada IA tem o seu jeito de chamar e de contar o andamento (interface\ias.mjs)
     const { proc, fim } = rodarIA({ ia, modo: 'agente', cwd: RAIZ, modelo: e.modelo || '', esforco: e.esforco || '',
-      prompt: (opcoes.prompt || montarPrompt)(id, e.ajuste, saidaAntes > 0),
+      prompt: (opcoes.prompt || montarPrompt)(id, e.ajuste, saidaAntes > 0, e),
       aoEvento(ev) {
         if (ev.tipo === 'init') etapa(e, 'sistema', `${A.nome} conectado${ev.modelo ? ` (${ev.modelo})` : ''}`);
         else if (ev.tipo === 'mensagem') etapa(e, 'claude', ev.texto);
@@ -392,6 +417,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
           : [stderr, e.resultado?.texto].filter(Boolean).join('\n') || `código ${codigo}`);
       }
       etapa(e, 'sistema', e.status !== 'pronto' ? 'A edição parou.' : gerou ? (opcoes.textoPronto || 'Vídeo pronto!') : 'Conferido: o vídeo já estava ok (não precisou refazer).');
+      try { opcoes.aoTerminar?.(id, e, { etapa: (t) => etapa(e, 'sistema', t) }); } catch (err) { etapa(e, 'sistema', 'Aviso: ' + err.message); }
       gravar(id);
       anotarHistorico(id, e);
       atualizarPedido(id, e.status);
@@ -415,10 +441,16 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       return { ...e, posicaoFila: e.status === 'na-fila' ? fila.indexOf(id) + 1 + (rodando ? 1 : 0) : 0, previsto: ['editando', 'na-fila'].includes(e.status) ? previsto(id, !!e.ajuste) : null };
     },
     previsto,
+    /** o texto que a IA receberia agora (para conferir/testar o pedido sem chamar a IA) */
+    textoDoPedido(id, ajuste = '', extra = {}) {
+      const temSaida = fs.existsSync(path.join(pasta(id), SAIDA(id)));
+      return (opcoes.prompt || montarPrompt)(id, String(ajuste || ''), temSaida, extra);
+    },
     status(id) { const e = ler(id); return e?.status || null; },
     /** esquece o estado guardado em memória (projeto ou cortes excluídos); não mexe em edição rodando/na fila */
     esquecer(id) { if (rodando?.id === id || fila.includes(id)) return false; trabalhos.delete(id); return true; },
-    iniciar(id, ajuste = '', modeloPedido = '', esforcoPedido = '') {
+    // extra = { guardarNoPerfil } (ajuste que também vira regra do perfil do canal)
+    iniciar(id, ajuste = '', modeloPedido = '', esforcoPedido = '', extra = {}) {
       // vale o que o usuário escolheu na hora do pedido (vazio = a escolha guardada da tela)
       const { ia, modelo, esforco } = resolver(modeloPedido, esforcoPedido);
       if (!fs.existsSync(path.join(pasta(id), 'pedido.json')) && !fs.existsSync(path.join(pasta(id), 'edicao.json'))) throw new Error('Essa pasta não tem pedido.json.');
@@ -427,7 +459,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
       if (!iaInstalada(ia)) throw new Error(traduzirErroIA(ia, 'ENOENT'));
       const historico = atual?.historico || [];
       if (atual?.fim) historico.push({ inicio: atual.inicio, fim: atual.fim, status: atual.status, ajuste: atual.ajuste || null });
-      const e = { status: 'na-fila', pedidoEm: Date.now(), ajuste: String(ajuste || '').trim().slice(0, 2000) || null, ia, modelo: modelo || null, esforco: esforco || null, etapas: [], historico: historico.slice(-20) };
+      const e = { status: 'na-fila', pedidoEm: Date.now(), ajuste: String(ajuste || '').trim().slice(0, 2000) || null, ...(extra.guardarNoPerfil && String(ajuste || '').trim() ? { guardarNoPerfil: true } : {}), ia, modelo: modelo || null, esforco: esforco || null, etapas: [], historico: historico.slice(-20) };
       trabalhos.set(id, e);
       etapa(e, 'sistema', (e.ajuste ? `Ajuste pedido: ${e.ajuste}` : 'Edição pedida') + ` · IA: ${adaptador(ia).nome}`
         + ` · modelo: ${nomeModelo(ia, modelo)} · esforço: ${nomeEsforco(ia, esforco)}`);

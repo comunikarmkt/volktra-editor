@@ -84,7 +84,7 @@
 - **Menu Roteiro** (`interface\roteiro-claude.mjs`, POST `/api/roteiro`): ideia + tipo/duração/tom → `claude -p --tools ""
   --no-session-persistence` numa pasta temporária → texto (título, roteiro com tempos e "Na tela:", legenda do post, hashtags) só
   para copiar. **O roteiro não é salvo** (nem pasta, nem sessão). Um roteiro por vez; fechar a tela mata o processo.
-  **Perfis de roteiro** (`interface\roteiro-perfis.mjs`, `projetos\perfis-roteiro\<id>.json`, a atualização não mexe): nome, sobre o
+  **Perfis** (os mesmos PERFIS DE CANAL do vídeo: `interface\perfis.mjs`, `projetos\perfis\<id>\perfil.json`, ver `.claude\docs\perfis.md`; a atualização não mexe): nome, sobre o
   canal, regras e até 12 roteiros-modelo (anexar .txt/.md/.srt/.vtt ou colar; Word/PDF = copiar e colar) + as escolhas padrão
   (tipo/duração/tom/público/chamada). Com perfil, o `/api/roteiro` recebe `perfil: <id>` e o servidor lê o perfil e põe os modelos
   no pedido (os mais novos primeiro, até 60 mil letras, entre `<modelo>`; copiar o estilo, nunca o conteúdo). "⭐ Guardar no perfil"
@@ -92,6 +92,13 @@
   GET `/api/roteiro/perfis/<id>`, POST `.../<id>/modelo`, DELETE `.../<id>/apagar`. O último perfil usado volta sozinho (localStorage).
   Andamento ao vivo: `stream-json --include-partial-messages` → o servidor responde em NDJSON (`etapa`/`texto`/`fim`/`erro`)
   → janela `#m-roteiro` com etapas, cronômetro e o texto aparecendo enquanto o Claude escreve (Cancelar / Esc para).
+- **Menu Perfis de canal** (Biblioteca; `interface\perfis.mjs` + `interface\publico\perfis.js`, módulo `PF`; detalhes em `.claude\docs\perfis.md`):
+  ver/editar o padrão de cada canal; "✨ Criar perfil com a IA" (descrição + vídeos de referência/link/arquivos fixos → tarefa da IA com o
+  motor do "Editar agora", `prefixo: 'perfis\'`, acompanhada na mesma janela `#m-edicao` com `tipo 'perfil'`); "⭐ Virar perfil" no rodapé
+  dos cartões de Meus vídeos. Os formulários Editar novo vídeo, Cortes, Tutorial e Vídeo animado ganham a barra "⭐ Perfil do canal" no topo
+  (`.sel-perfil` → `pedido.perfilCanal`; escolher ajusta proporção, formato, estilo, paleta, transição, música, chamada e marca). A janela de
+  ajuste mostra a caixinha "⭐ Guardar no perfil" quando o vídeo tem perfil (`guardarNoPerfil` → `aoTerminar` do editor no servidor).
+  Vídeo animado com Livre: lista "Momentos do vídeo" (`pedido.momentos`).
 - **Menu Importar biblioteca** (`interface\biblioteca.mjs`): o usuário anexa vídeo(s) de exemplo → `projetos\estilo-<nome>\`
   (vídeos + `pedido.json` com `tipo: "estilo"`, `observacoes`) → o mesmo motor do "Editar agora" (`criarEditor(..., { prefixo: 'estilo-',
   saida: 'exemplo.mp4', prompt: promptEstilo })`) manda o Claude estudar quadro a quadro (`folha.mjs --pasta estilo-X --de <vídeo>`),

@@ -1,12 +1,12 @@
 // =====================================================================================
 // VolktraEditor — GERADOR DE ROTEIROS (menu "Roteiro")
 // O usuário dá a ideia, o Claude Code dele devolve o texto do roteiro para copiar e colar.
-// O roteiro NÃO é guardado (só os PERFIS de roteiro, em roteiro-perfis.mjs): roda numa pasta temporária, sem ferramentas (--tools ""), sem salvar a sessão
+// O roteiro NÃO é guardado (só os PERFIS de canal, em perfis.mjs): roda numa pasta temporária, sem ferramentas (--tools ""), sem salvar a sessão
 // (--no-session-persistence) e o texto só volta para a tela.
 // =====================================================================================
 import os from 'node:os';
 import { resolver, adaptador, rodarIA, pararIA, traduzirErroIA } from './ias.mjs';
-import { lerPerfil, blocoDoPerfil } from './roteiro-perfis.mjs';
+import { lerPerfil, blocoDoPerfil } from './perfis.mjs';
 import { lerJsonKit } from '../motor/premium.mjs';
 
 // banco de ganchos e chamadas finais do Kit Premium (premium\\ganchos.json): entra no prompt como inspiração

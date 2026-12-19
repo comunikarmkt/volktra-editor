@@ -69,7 +69,8 @@ edição: nunca copiar logo, personagem, foto ou música de vídeos de referênc
     giro, cards, tempos, textos…) e o pedido do roteiro vence a regra do estilo;
   - **`"estilo": "livre"`** no `pedido.json` (cartão "Livre" na tela, ou clicar de novo no estilo marcado) → sem estilo fixo:
     o vídeo segue o roteiro momento a momento; base técnica `padrao` com a paleta do pedido (ou o estilo que o roteiro descrever);
-    o que não foi dito, o Claude decide. O `animado.mjs` aceita `"livre"` como `padrao`.
+    o que não foi dito, o Claude decide. O `animado.mjs` aceita `"livre"` como `padrao`. A tela tem "Momentos do vídeo" (`pedido.momentos`:
+    `[{ de, ate, texto }]`), feitos à risca; a IA entrega `trabalho\livre-checklist.md` (cada momento feito / diferente / não deu).
   - antes de entregar, conferir item por item se cada pedido do roteiro está no vídeo; o que não deu → avisar.
 - **Estilo = MOLDE do vídeo**: todo vídeo animado pedido com ele sai daquele jeito. Menu **Estilos de vídeo** (Biblioteca;
   `GET /api/estilos/biblioteca`, módulo `EB` no index.html): todos os estilos do `ESTILOS` (os do programa e os criados), com miniatura,

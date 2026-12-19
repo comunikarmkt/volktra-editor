@@ -150,6 +150,7 @@ O usuário diz qual formato quer ANTES de pedir a edição. **Se ele não disser
 ### Ao montar o `edicao.json` a partir do `pedido.json` (vale para todos os tipos)
 - `"orientacao"` (horizontal), `"marca": "<id>"`, `"recorte"` + `"encaixe"`, `"enxugar"` e a `"legenda"` (fonte, tamanho, `y` se não for
   null, `"ativa": false` se pediu sem legenda, tema e as cores/estilo que ele mudou). Hashtags do pedido nas legendas de post.
+- **Perfil do canal** (`pedido.perfilCanal`): o vídeo segue o padrão do canal (`.claude\docs\perfis.md`; o pedido à IA traz as regras e o modelo aprovado).
 - Webcam por cima (`pedido.webcam`) e o recorte o `editar.mjs` já lê do pedido. Pessoa na câmera (`pedido.fundoNovo`): o app já gerou
   `trabalho\fundo.mp4` → `"video": "trabalho/fundo.mp4"` e `"recorte": false`. Detalhes: `.claude\skills\editar-video\referencia.md`.
 - "Chamada no final" vazia no pedido → o Claude escolhe uma que combine com o assunto.
@@ -245,6 +246,7 @@ Os detalhes de cada área ficam fora deste arquivo (para ele não pesar em todo 
 | Aprimorar voz | `.claude\docs\voz.md` |
 | Fontes, sons e músicas, temas da legenda | `.claude\docs\bibliotecas.md` |
 | Minha marca (Brand Kit) | `.claude\docs\marca.md` |
+| Perfis de canal (o padrão de cada canal para roteiro e vídeo: regras, modelo aprovado, arquivos fixos, "⭐ Guardar no perfil") | `.claude\docs\perfis.md` |
 | Editor de linha do tempo (🎬 Editor) e Editor de cenas do vídeo animado | `.claude\docs\editor-tela.md` |
 | Banco de mídia livre (fotos e vídeos sem direitos: Pexels, Pixabay, Openverse, Wikimedia) | `.claude\docs\midia.md` |
 | Thumbnail e Gravar narração | `.claude\docs\thumbnail-gravar.md` |

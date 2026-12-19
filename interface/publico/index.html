@@ -560,6 +560,10 @@
   </button>
 
   <div class="menu-titulo">Biblioteca</div>
+  <button class="menu-item" data-tela="perfis">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg>
+    Perfis de canal
+  </button>
   <button class="menu-item" data-tela="marca">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a10 10 0 1 1 10-10c0 2.2-1.8 3-3.5 3H17a2 2 0 0 0-1.5 3.3 2 2 0 0 1-1.5 3.7z"/><circle cx="7.5" cy="10.5" r="1.3"/><circle cx="11" cy="6.8" r="1.3"/><circle cx="16" cy="8" r="1.3"/></svg>
     Minha marca
@@ -1254,6 +1258,12 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
           <button class="chip" data-txt="- Janela digitando / chat: &quot;___&quot;">+ Terminal/chat</button>
         </div>
         <p class="dica livre-aviso escondido" id="a-livre-aviso"><b>Estilo livre:</b> detalhe bem o que você quer em cada momento do vídeo, de preferência com o tempo, por exemplo: <i>[0:00–0:03] gancho com texto gigante · [0:03–0:08] 3 cards · [0:08–0:12] moeda 3D girando · giro na troca · [0:12–0:15] chamada final</i>. O que você não disser, o Claude decide. Pediu algo que o programa ainda não tem (ex.: <i>um sistema solar em 3D</i>)? O Claude <b>cria a cena</b> e ela fica no menu <b>Cenas</b> para os próximos vídeos.</p>
+        <div class="pf-momentos escondido" id="a-momentos">
+          <div class="rotulo" style="margin-top:14px">Momentos do vídeo <span class="opcional">opcional · no Livre, cada momento é feito à risca, na ordem e no tempo</span></div>
+          <div id="a-momentos-lista"></div>
+          <button class="botao fantasma" id="a-momento-add" type="button">+ Momento</button>
+          <p class="dica" style="margin:8px 0 0">Ao terminar, a IA entrega a lista de conferência: cada momento marcado como feito, feito diferente (e por quê) ou não deu.</p>
+        </div>
       </div>
 
       <div class="bloco largo">
@@ -1682,6 +1692,9 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
       </div>
     </div>
   </section>
+
+  <!-- ================= PERFIS DE CANAL (interface\publico\perfis.js: PF; servidor interface\perfis.mjs) ================= -->
+  <section class="tela" id="tela-perfis"></section>
 
   <section class="tela" id="tela-marca">
     <h1>Minha <em>marca</em></h1>
@@ -2528,6 +2541,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
     <div class="pe-ajuste escondido" id="pe-ajuste">
       <div class="rotulo">Quer mudar alguma coisa?</div>
       <textarea class="campo" id="pe-ajuste-txt" rows="3" maxlength="2000" placeholder="Ex.: troque a legenda para o tema caixa verde · na legenda, troque 'área' por 'árvore' · tire o texto BUGOU? · deixe a música mais baixa"></textarea>
+      <label class="ig-check escondido" id="pe-guardar-perfil" style="margin-top:8px" title="O ajuste vira uma regra do perfil e este vídeo vira o modelo aprovado do canal"><input type="checkbox"> <span>⭐ Guardar no perfil do canal: os próximos vídeos já saem assim</span></label>
     </div>
     <label class="linha-modelo escondido" id="pe-modelo">Modelo da IA: <select class="campo sel-modelo"></select></label>
     <div class="acoes" id="pe-acoes"></div>
@@ -2950,6 +2964,7 @@ function irPara(tela) {
   if (tela === 'carrossel' && typeof KR !== 'undefined') KR.abrir();
   if (tela === 'cortesanim' && typeof CA !== 'undefined') CA.abrir();
   if (tela === 'marca' && typeof MK !== 'undefined') MK.abrir();
+  if (tela === 'perfis' && typeof PF !== 'undefined') PF.abrir();
   if (tela === 'atualizacao' && typeof AT !== 'undefined') AT.abrir(); else if (typeof AT !== 'undefined') AT.parar();
   $('main').scrollTo(0, 0);
 }
@@ -3251,6 +3266,8 @@ async function enviarPedido(form, dados, videos, narracao, materiais = [], poses
   try {
     const selMarca = form.querySelector('.sel-marca');
     if (selMarca && dados.marca === undefined) dados.marca = selMarca.value; // marca (Brand Kit): '' = nenhuma
+    const selPerfil = form.querySelector('.sel-perfil'); // perfil de canal (interface\publico\perfis.js)
+    if (selPerfil?.value && dados.perfilCanal === undefined) dados.perfilCanal = selPerfil.value;
     const r = await fetch('/api/projetos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dados) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.erro);
@@ -3869,9 +3886,28 @@ const AN = (() => {
     $$('#a-estilo .estilo-op').forEach(b => b.classList.toggle('sel', b.dataset.e === e));
     $('#a-bloco-cores').classList.toggle('escondido', e !== 'padrao' && e !== 'livre');
     $('#a-livre-aviso').classList.toggle('escondido', e !== 'livre');
+    $('#a-momentos').classList.toggle('escondido', e !== 'livre');
+    if (e === 'livre' && !momentos.length) { momentos.push({ de: '', ate: '', texto: '' }); desenharMomentos(); }
     marcarMusica($('#a-musica'), MUSICA_DO_ESTILO[e] || '');
     desenharTransicoes();
   }
+  // estilo Livre: momentos ([de–até] o que acontece) que a IA executa à risca (pedido.momentos)
+  const momentos = [];
+  function desenharMomentos() {
+    $('#a-momentos-lista').innerHTML = momentos.map((m, i) => `<div class="pf-momento" data-i="${i}"><b>${i + 1}</b>
+      <input class="campo am-de" maxlength="8" placeholder="0:00" value="${esc(m.de)}"><span>–</span><input class="campo am-ate" maxlength="8" placeholder="0:05" value="${esc(m.ate)}">
+      <input class="campo am-txt" maxlength="400" placeholder="O que acontece (ex.: texto gigante &quot;VOCÊ ERRA ISSO&quot; com tremor)" value="${esc(m.texto)}">
+      <button class="remover" type="button" title="Tirar">✕</button></div>`).join('');
+  }
+  $('#a-momentos-lista').addEventListener('input', (ev) => {
+    const linha = ev.target.closest('.pf-momento'); if (!linha) return; const m = momentos[+linha.dataset.i];
+    if (ev.target.classList.contains('am-de')) m.de = ev.target.value; else if (ev.target.classList.contains('am-ate')) m.ate = ev.target.value; else m.texto = ev.target.value;
+  });
+  $('#a-momentos-lista').addEventListener('click', (ev) => { const b = ev.target.closest('.remover'); if (!b) return; momentos.splice(+b.closest('.pf-momento').dataset.i, 1); desenharMomentos(); });
+  $('#a-momento-add').onclick = () => {
+    const ult = momentos.at(-1); momentos.push({ de: ult?.ate || '', ate: '', texto: '' }); desenharMomentos();
+    $('#a-momentos-lista .pf-momento:last-child .am-txt')?.focus();
+  };
   // clicar de novo no estilo marcado = tira a escolha (fica Livre)
   const clicarEstilo = (id) => escolherEstilo(id === estilo && id !== 'livre' ? 'livre' : id);
   $$('#a-estilo .estilo-op').forEach(b => b.onclick = () => clicarEstilo(b.dataset.e));
@@ -3954,16 +3990,25 @@ const AN = (() => {
       musica: valorUnico($('#a-musica')) || null, plataformas: valoresMulti($('#a-plataformas')), tresD: valorUnico($('#a-tres')) || 'auto',
       legenda: fala === 'narracao' ? leg.valor() : { ativa: false },
       webcam: wc.valor(),
+      ...(estilo === 'livre' ? { momentos: momentos.filter((m) => m.texto.trim()) } : {}),
     }, [], fala === 'narracao' ? narr.item : null, materiais, poses, wc.item);
   };
   return {
     atualizarEstilos,
     async usarEstilo(id) { await atualizarEstilos(); escolherEstilo(id); $('#a-estilo')?.closest('.bloco')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     usarTransicao(id) { transicao = id; desenharTransicoes(); },
+    // perfil de canal escolhido no topo do formulário (interface\publico\perfis.js): estilo, paleta, transição e duração do canal
+    aplicarPerfil(v = {}) {
+      if (v.estilo && (v.estilo === 'livre' || $(`#a-estilo .estilo-op[data-e="${CSS.escape(v.estilo)}"]`))) escolherEstilo(v.estilo);
+      if (v.visual && PALETAS[v.visual]) { visual = v.visual; desenharPaletas(); }
+      if (v.transicao && TRANSICOES[v.transicao]) { transicao = v.transicao; desenharTransicoes(); TR.marcar(transicao); }
+      if (v.duracao) escolherUnico($('#a-duracao'), v.duracao);
+      validar();
+    },
     limpar() {
       transicao = ''; desenharTransicoes(); TR.marcar(''); wc.limpar();
       narr.limpar(); materiais.forEach(m => URL.revokeObjectURL(m.url)); materiais.length = 0; desenharMateriais();
-      poses.forEach(m => URL.revokeObjectURL(m.url)); poses.length = 0; desenharPoses(); escolherEstilo('padrao');
+      poses.forEach(m => URL.revokeObjectURL(m.url)); poses.length = 0; desenharPoses(); momentos.length = 0; desenharMomentos(); escolherEstilo('padrao');
       $('#a-titulo').value = ''; $('#a-roteiro').value = ''; $('#a-titulo').dispatchEvent(new Event('input'));
       $('#a-chamada').value = '';
       fala = 'nenhuma'; $$('#a-fala .opcao').forEach(o => o.classList.toggle('sel', o.dataset.v === 'nenhuma'));
@@ -4420,7 +4465,7 @@ const R = (() => {
     finally { $('#rp-salvar').disabled = false; }
   };
   $('#rp-apagar').onclick = async () => {
-    if (!editando?.id || !confirm(`Apagar o perfil "${$('#rp-nome').value}" e os roteiros-modelo dele?`)) return;
+    if (!editando?.id || !confirm(`Apagar o perfil "${$('#rp-nome').value}"? Ele também é o perfil de canal dos vídeos (regras, arquivos fixos e modelo vão junto para a Lixeira).`)) return;
     try { await pj('/api/roteiro/perfis/' + editando.id + '/apagar', { method: 'DELETE' }); fecharPerfil(); await carregarPerfis(''); }
     catch (e) { $('#rp-erro').textContent = e.message; }
   };
@@ -4857,11 +4902,12 @@ async function carregarLista() {
       const sec = acoes.filter(a => a.includes('botao fantasma'));
       if (sec.length % 2) { const i = acoes.lastIndexOf(sec.at(-1)); acoes[i] = acoes[i].replace('botao fantasma', 'botao fantasma largo'); }
       const rodape = [`<button onclick="fetch('/api/projetos/${p.id}/abrir',{method:'POST'})" title="Abrir a pasta deste vídeo no Explorer">📁 Abrir pasta</button>`];
+      if (p.editado && !['cortes', 'carrossel'].includes(p.tipo) && !p.perfilCanal) rodape.push(`<button onclick="PF.criarDeVideo('${p.id}', ${esc(JSON.stringify(p.titulo))})" title="Este vídeo ficou bom? Vira o padrão de um canal: a IA estuda como ele foi feito e os ajustes que você pediu">⭐ Virar perfil</button>`);
       if (!ocupado) rodape.push(`<button class="excluir" onclick="excluirProjeto('${p.id}')" title="${p.tipo === 'cortes' ? 'Excluir só os cortes (mantém o vídeo longo) ou tudo' : 'Apagar este vídeo e a pasta dele (vai para a Lixeira)'}">🗑 Excluir</button>`);
       return `<div class="cartao">
         <span class="status ${p.status}">${p.status === 'na-fila' && p.posicaoFila ? `Na fila (${p.posicaoFila}º)` : NOME_STATUS[p.status] || p.status}</span>
         <h3>${esc(p.titulo)}</h3>
-        <div class="meta">${p.pasta}<br>${p.formato ? NOME_FORMATO[p.formato] + ' · ' : ''}${p.tipo === 'carrossel' ? '' : p.orientacao === 'horizontal' ? 'Horizontal 16:9 · ' : 'Vertical 9:16 · '}${p.tipo === 'cortes' ? (p.pecas.length ? p.pecas.length + ' corte(s)' : p.videos.length + ' vídeo(s) longo(s)') : p.tipo === 'carrossel' ? (p.pecas.length ? p.pecas.length + ' slide(s)' : 'post em imagens') : p.formato === 'animado' ? (p.materiais ? p.materiais + ' material(is)' : 'feito do zero') : p.videos.length + ' vídeo(s)'} · ${new Date(p.criadoEm).toLocaleDateString('pt-BR')}</div>
+        <div class="meta">${p.pasta}<br>${p.formato ? NOME_FORMATO[p.formato] + ' · ' : ''}${p.tipo === 'carrossel' ? '' : p.orientacao === 'horizontal' ? 'Horizontal 16:9 · ' : 'Vertical 9:16 · '}${p.tipo === 'cortes' ? (p.pecas.length ? p.pecas.length + ' corte(s)' : p.videos.length + ' vídeo(s) longo(s)') : p.tipo === 'carrossel' ? (p.pecas.length ? p.pecas.length + ' slide(s)' : 'post em imagens') : p.formato === 'animado' ? (p.materiais ? p.materiais + ' material(is)' : 'feito do zero') : p.videos.length + ' vídeo(s)'} · ${new Date(p.criadoEm).toLocaleDateString('pt-BR')}${p.perfilNome ? ` · ⭐ ${esc(p.perfilNome)}` : ''}</div>
         ${p.aovivo ? `<div class="av-linha ${p.aovivo.status}"><span class="ponto-vivo"></span>${AV.resumo(p.aovivo)}</div>` : ''}
         ${ocupado ? `<div class="andamento"><div class="girando"></div><span>${esc(resumirEtapa(p.ultimaEtapa || 'Começando…'))}</span></div>` : ''}
         <div class="cartao-fim"><div class="botoes">${acoes.join('')}</div><div class="cartao-rodape">${rodape.join('')}</div></div>
@@ -5136,14 +5182,16 @@ async function montarUso() {
 setInterval(() => { if (!document.hidden) montarUso(); }, 60_000);
 // tipo: 'video' (Editar agora / ajustar / conferir) ou 'estilo' (Importar biblioteca: criar estilo novo)
 // vídeo que já está pronto + sem ajuste = o Claude só confere se está ok (não refaz)
-async function editarAgora(id, _titulo, ajuste = '', tipo = 'video') {
-  const url = tipo === 'estilo' ? `/api/estilos/${id}/criar` : `/api/projetos/${id}/editar`;
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ajuste, modelo: MODELO }) });
+// tipo 'perfil' = a IA criando um perfil de canal (interface\perfis.mjs) · extra = { guardarNoPerfil }
+async function editarAgora(id, _titulo, ajuste = '', tipo = 'video', extra = {}) {
+  const url = tipo === 'estilo' ? `/api/estilos/${id}/criar` : tipo === 'perfil' ? `/api/perfis/${id}/gerar` : `/api/projetos/${id}/editar`;
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ajuste, modelo: MODELO, ...extra }) });
   const d = await r.json();
   if (!r.ok) { alert(d.erro || 'Não consegui começar.'); return; }
   abrirEdicao(id, tipo);
   if (naLista()) carregarLista();
   if (naBiblioteca()) B.carregar();
+  if (tipo === 'perfil') PF.carregar();
 }
 const PE = { id: null, tipo: 'video', timer: null, visto: 0 };
 const naBiblioteca = () => !!$('#tela-biblioteca')?.classList.contains('ativa');
@@ -5152,7 +5200,7 @@ const hora = ms => new Date(ms).toLocaleTimeString('pt-BR', { hour: '2-digit', m
 const duracao = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`; };
 function abrirEdicao(id, tipo = 'video') {
   PE.id = id; PE.tipo = tipo; PE.visto = 0;
-  $('#pe-etapas').innerHTML = ''; $('#pe-ajuste-txt').value = '';
+  $('#pe-etapas').innerHTML = ''; $('#pe-ajuste-txt').value = ''; $('#pe-guardar-perfil input').checked = false;
   $('#m-edicao').classList.remove('escondido');
   atualizarEdicao();
 }
@@ -5162,20 +5210,24 @@ function fecharEdicao() {
   if (naLista()) carregarLista();
   if (naBiblioteca()) B.carregar();
   if ($('#tela-estilos')?.classList.contains('ativa')) EB.carregar();
+  if ($('#tela-perfis')?.classList.contains('ativa')) PF.abrir();
 }
 $('#pe-fechar').onclick = fecharEdicao;
 async function atualizarEdicao() {
   clearTimeout(PE.timer);
   const id = PE.id; if (!id) return;
-  const ehEstilo = PE.tipo === 'estilo', base = ehEstilo ? `/api/estilos/${id}` : `/api/projetos/${id}`;
+  const ehEstilo = PE.tipo === 'estilo', ehPerfil = PE.tipo === 'perfil';
+  const base = ehEstilo ? `/api/estilos/${id}` : ehPerfil ? `/api/perfis/${id}` : `/api/projetos/${id}`;
   let e; try { e = await (await fetch(`${base}/edicao`)).json(); } catch { PE.timer = setTimeout(atualizarEdicao, 3000); return; }
   if (PE.id !== id) return;
-  const proj = ehEstilo ? B.lista.find(p => p.id === id) : PROJETOS.find(p => p.id === id);
-  const temVideo = (ehEstilo ? proj?.pronto : proj?.editado) || e.status === 'pronto';
+  const proj = ehEstilo ? B.lista.find(p => p.id === id) : ehPerfil ? PF.lista().find(p => p.id === id) : PROJETOS.find(p => p.id === id);
+  const temVideo = (ehEstilo ? proj?.pronto : ehPerfil ? proj?.video?.temProposta || proj?.video?.piloto : proj?.editado) || e.status === 'pronto';
   const status = e.status || (temVideo ? 'pronto' : 'aguardando');
   const ocupado = status === 'editando' || status === 'na-fila';
-  $('#pe-titulo').textContent = (ehEstilo ? 'Estilo: ' : '') + (proj?.titulo || id);
-  $('#pe-ajuste .rotulo').textContent = ehEstilo ? 'Quer mudar alguma coisa no estilo?' : 'Quer mudar alguma coisa?';
+  $('#pe-titulo').textContent = (ehEstilo ? 'Estilo: ' : ehPerfil ? 'Perfil: ' : '') + (proj?.titulo || proj?.nome || id);
+  $('#pe-ajuste .rotulo').textContent = ehEstilo ? 'Quer mudar alguma coisa no estilo?' : ehPerfil ? 'Quer mudar alguma coisa no perfil (ou no piloto)?' : 'Quer mudar alguma coisa?';
+  $('#pe-guardar-perfil').classList.toggle('escondido', ehEstilo || ehPerfil || !proj?.perfilCanal);
+  if (proj?.perfilNome) $('#pe-guardar-perfil span').textContent = `⭐ Guardar no perfil «${proj.perfilNome}»: os próximos vídeos do canal já saem assim`;
   const st = $('#pe-status'); st.className = 'status ' + status;
   st.textContent = status === 'na-fila' && e.posicaoFila > 1 ? `Na fila (${e.posicaoFila}º) — espera o vídeo da frente` : NOME_STATUS[status] || status;
   $('#pe-tempo').textContent = (e.inicio ? `Começou às ${hora(e.inicio)} · ${duracao((e.fim || Date.now()) - e.inicio)}${e.fim ? '' : ' até agora'}` : '')
@@ -5211,13 +5263,14 @@ async function atualizarEdicao() {
   const acoes = [];
   if (ocupado) acoes.push('<button class="botao fantasma" id="pe-cancelar">Cancelar edição</button>');
   else {
-    if (temVideo && ehEstilo) acoes.push(`<a class="botao fantasma" href="/estilos-importados/${id}/exemplo.mp4?baixar">Baixar exemplo</a>`, `<button class="botao fantasma" id="pe-assistir">▶ Ver exemplo</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere se o estilo está completo e funcionando (não refaz)">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
+    if (temVideo && ehPerfil) acoes.push(...(proj?.video?.piloto ? [`<button class="botao fantasma" onclick="assistirUrl('/api/perfis/${id}/midia/piloto.mp4?v=${Date.now()}','${proj?.video?.orientacao === 'horizontal' ? 'horizontal' : 'vertical'}')">▶ Ver vídeo piloto</button>`] : []), `<button class="botao fantasma" onclick="fecharEdicao(); irPara('perfis'); PF.abrir('${id}')">✔ Conferir e salvar o perfil</button>`, '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
+    else if (temVideo && ehEstilo) acoes.push(`<a class="botao fantasma" href="/estilos-importados/${id}/exemplo.mp4?baixar">Baixar exemplo</a>`, `<button class="botao fantasma" id="pe-assistir">▶ Ver exemplo</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere se o estilo está completo e funcionando (não refaz)">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
     else if (temVideo && proj && temPecas(proj)) acoes.push(`<button class="botao fantasma" onclick="abrirPecas('${id}')">${proj.tipo === 'cortes' ? '▶ Ver cortes' : '🖼 Ver slides'}</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere o resultado e o pedido. Só refaz se achar problema.">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
     else if (temVideo) acoes.push(`<a class="botao fantasma" href="/projetos/${id}/legenda.srt?baixar">Baixar legenda .srt</a>`, `<a class="botao fantasma" href="/projetos/${id}/video_editado.mp4?baixar">Baixar vídeo</a>`, `<button class="botao fantasma" id="pe-assistir">▶ Assistir</button>`, '<button class="botao fantasma" id="pe-conferir" title="O Claude confere formato, volume, legenda e o pedido. Só refaz se achar problema.">✔ Conferir se está ok</button>', '<button class="botao" id="pe-enviar-ajuste">Fazer o ajuste</button>');
-    if (status === 'erro' || (!temVideo && status === 'aguardando')) acoes.push(`<button class="botao" id="pe-de-novo">${status === 'erro' ? 'Tentar de novo' : ehEstilo ? '✨ Criar estilo agora' : '✨ Editar agora'}</button>`);
+    if (status === 'erro' || (!temVideo && status === 'aguardando')) acoes.push(`<button class="botao" id="pe-de-novo">${status === 'erro' ? 'Tentar de novo' : ehEstilo ? '✨ Criar estilo agora' : ehPerfil ? '✨ Criar perfil agora' : '✨ Editar agora'}</button>`);
   }
   $('#pe-acoes').innerHTML = acoes.join('');
-  $('#pe-cancelar') && ($('#pe-cancelar').onclick = async () => { if (confirm(ehEstilo ? 'Cancelar a criação deste estilo?' : 'Cancelar a edição deste vídeo?')) { await fetch(`${base}/cancelar`, { method: 'POST' }); atualizarEdicao(); } });
+  $('#pe-cancelar') && ($('#pe-cancelar').onclick = async () => { if (confirm(ehEstilo ? 'Cancelar a criação deste estilo?' : ehPerfil ? 'Cancelar a criação deste perfil?' : 'Cancelar a edição deste vídeo?')) { await fetch(`${base}/cancelar`, { method: 'POST' }); atualizarEdicao(); } });
   $('#pe-assistir') && ($('#pe-assistir').onclick = () => {
     if (ehEstilo) return assistirUrl(`/estilos-importados/${id}/exemplo.mp4?v=${proj?.versao || Date.now()}`, 'vertical');
     const p = PROJETOS.find(x => x.id === id); assistir(id, p?.orientacao || 'vertical');
@@ -5227,11 +5280,13 @@ async function atualizarEdicao() {
   $('#pe-enviar-ajuste') && ($('#pe-enviar-ajuste').onclick = () => {
     const txt = $('#pe-ajuste-txt').value.trim();
     if (!txt) { $('#pe-ajuste-txt').focus(); $('#pe-ajuste-txt').placeholder = 'Escreva aqui o que você quer mudar…'; return; }
-    editarAgora(id, null, txt, PE.tipo);
+    const guardar = !$('#pe-guardar-perfil').classList.contains('escondido') && $('#pe-guardar-perfil input').checked;
+    editarAgora(id, null, txt, PE.tipo, guardar ? { guardarNoPerfil: true } : {});
   });
   if (ocupado) PE.timer = setTimeout(atualizarEdicao, 1500);
   else if (e.status === 'pronto' && ehEstilo && !proj?.pronto) B.carregar().catch(() => {});
-  else if (e.status === 'pronto' && !ehEstilo && !proj?.editado) carregarLista().catch(() => {}); // atualiza o "Assistir"
+  else if (e.status === 'pronto' && ehPerfil && !proj?.video?.temProposta && !proj?.video?.piloto) PF.carregar().then(() => atualizarEdicao()).catch(() => {});
+  else if (e.status === 'pronto' && !ehEstilo && !ehPerfil && !proj?.editado) carregarLista().catch(() => {}); // atualiza o "Assistir"
 }
 async function atualizarContador() {
   try { $('#contador').textContent = (await (await fetch('/api/projetos')).json()).length; } catch {}
@@ -5262,6 +5317,7 @@ fetch('/api/info').then(r => r.json()).then(d => {
 <script src="/cenas.js"></script>
 <script src="/midia.js"></script>
 <script src="/cenas-usuario.js"></script>
+<script src="/perfis.js"></script>
 <script src="/tema.js"></script>
 </body>
 </html>
