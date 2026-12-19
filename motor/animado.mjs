@@ -1123,8 +1123,13 @@ process.exit(r.status ?? 1);
 async function abrirNavegador(pw) {
   const GPU = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--disable-gpu-vsync', '--disable-frame-rate-limit'];
   const COMUNS = ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--mute-audio'];
-  const tentativas = ['msedge', 'chrome', undefined].map((channel) => ({ channel, args: [...GPU, ...COMUNS] }));
-  tentativas.push({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...COMUNS], cpu: true });
+  const CANAIS = ['msedge', 'chrome', undefined];
+  const tentativas = CANAIS.map((channel) => ({ channel, args: [...GPU, ...COMUNS] }));
+  // sem placa de vídeo (só o SwiftShader): o Canvas 2D desenha direto no processador, ~10x mais rápido do que imitar uma placa
+  // com o SwiftShader (que fica só para o WebGL das cenas 3D). Tenta os mesmos navegadores: o Chromium do Playwright pode não estar baixado.
+  // VOLKTRA_SEM_PLACA=1 pula a placa (para testar como fica num PC sem placa de vídeo).
+  if (process.env.VOLKTRA_SEM_PLACA) tentativas.length = 0;
+  for (const channel of CANAIS) tentativas.push({ channel, args: ['--disable-gpu', '--disable-accelerated-2d-canvas', '--enable-unsafe-swiftshader', ...COMUNS], cpu: true });
   for (const t of tentativas) {
     let b;
     try {
@@ -1132,7 +1137,7 @@ async function abrirNavegador(pw) {
       const pg = await b.newPage();
       const placa = await pg.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return 'sem webgl'; const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); });
       await pg.close();
-      if (t.cpu || !/swiftshader|llvmpipe|software|basic render|sem webgl/i.test(placa)) { log('   navegador:', t.channel || 'chromium', '|', placa); return b; }
+      if (t.cpu || !/swiftshader|llvmpipe|software|basic render|sem webgl/i.test(placa)) { log('   navegador:', t.channel || 'chromium', '|', t.cpu ? 'sem placa de vídeo: desenhando no processador' : placa); return b; }
       await b.close();
     } catch { try { await b?.close(); } catch { } }
   }
