@@ -21,6 +21,20 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// Pastas onde os instaladores oficiais põem cada IA. Logo depois de instalar, o programa (e o .bat) que já estava aberto ainda
+// não enxerga a pasta nova no PATH ("não é reconhecido"): acrescenta aqui, só para este processo e os que ele abre.
+if (process.platform === 'win32') {
+  const L = process.env.LOCALAPPDATA, R = process.env.APPDATA, U = process.env.USERPROFILE;
+  const pastas = [
+    U && path.join(U, '.local', 'bin'),   // Claude Code (claude.exe)
+    L && path.join(L, 'agy', 'bin'),      // Antigravity (agy.exe)
+    R && path.join(R, 'npm'),             // Codex e Gemini CLI (npm install -g)
+  ].filter((d) => d && fs.existsSync(d));
+  const tem = new Set(String(process.env.PATH || '').split(';').map((d) => path.resolve(d || '.').toLowerCase()));
+  const faltam = pastas.filter((d) => !tem.has(path.resolve(d).toLowerCase()));
+  if (faltam.length) process.env.PATH = `${process.env.PATH || ''};${faltam.join(';')}`;
+}
 const ARQ = path.join(RAIZ, 'projetos', 'claude-escolha.json');
 const MODELO_OK = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/; // vai na linha de comando: nada de espaço, aspas ou &|<>
 const aspas = (t) => `"${String(t).replace(/"/g, '')}"`;  // argumento com espaço (spawn com shell: true)
@@ -318,6 +332,9 @@ export function infoIA() {
 /** erro do programa → frase para o usuário */
 export function traduzirErroIA(ia, txt) {
   const A = adaptador(ia), t = String(txt || '');
+  // Antigravity grátis: o Google pede para confirmar a conta (telefone/idade) antes de liberar o plano pessoal
+  if (/verification is required|verify your account/i.test(t))
+    return `O Google pediu para confirmar a sua conta antes de liberar o ${A.nome}. Abra um terminal, digite  ${comandoEntrar(ia)} , abra o link de confirmação que aparecer (ou entre em myaccount.google.com), confirme e rode o comando de novo. Se não der, use outra conta Google pessoal.`;
   if (/not logged in|\/login|authenticat|unauthori[sz]ed|invalid api key|oauth|sign ?in|login required|\b401\b/i.test(t))
     return `O ${A.nome} não está conectado à sua conta. Abra um terminal na pasta do VolktraEditor, digite  ${comandoEntrar(ia)}  e entre com a sua ${A.conta}. Depois tente de novo.`;
   if (/usage limit|rate limit|limit reached|quota|overloaded|resource.?exhausted|\b429\b/i.test(t))

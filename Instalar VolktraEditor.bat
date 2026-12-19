@@ -70,8 +70,9 @@ if "%IA%"=="claude" (
 if "%IA%"=="codex" call npm.cmd install -g @openai/codex --no-audit --no-fund --loglevel=error
 if "%IA%"=="gemini" call npm.cmd install -g @google/gemini-cli --no-audit --no-fund --loglevel=error
 if "%IA%"=="antigravity" powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://antigravity.google/cli/install.ps1 | iex"
-rem o npm põe os comandos em %APPDATA%\npm (já fica no PATH dos terminais novos; aqui acrescenta para esta janela)
+rem o npm põe os comandos em %APPDATA%\npm e o Antigravity em %LOCALAPPDATA%\agy\bin (os terminais novos já enxergam; aqui acrescenta para esta janela)
 if exist "%APPDATA%\npm" set "PATH=%PATH%;%APPDATA%\npm"
+if exist "%LOCALAPPDATA%\agy\bin" set "PATH=%PATH%;%LOCALAPPDATA%\agy\bin"
 where %IA_CMD% >nul 2>nul
 if errorlevel 1 (
   echo  Terminou a instalação do %IA_NOME%, mas esta janela ainda não enxerga o comando "%IA_CMD%".

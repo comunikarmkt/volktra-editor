@@ -32,6 +32,10 @@ spawnSync(prog, args, { stdio: 'inherit', shell: true });
 
 const v = conectadoIA(ia, { semCache: true });
 if (v === true) console.log(`\n  [OK] ${A.nome} conectado à sua conta.`);
-else if (v === false) console.log(`\n  [AVISO] O ${A.nome} ainda não está conectado. Depois, abra um terminal e digite  ${cmd}  para entrar.`);
+else if (v === false) {
+  console.log(`\n  [AVISO] O ${A.nome} ainda não está conectado. Depois, abra um terminal e digite  ${cmd}  para entrar.`);
+  if (ia === 'antigravity') console.log('  Se apareceu "Account verification is required": o Google quer confirmar a sua conta (telefone/idade).\n'
+    + '  Abra o link que apareceu (troque &amp; por &) ou entre em myaccount.google.com, confirme e rode  agy login  de novo.');
+}
 else console.log(`\n  Se você entrou na conta, está tudo certo. Se não, abra um terminal depois e digite  ${cmd} .`);
 process.exit(0);
