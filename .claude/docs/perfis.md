@@ -46,6 +46,10 @@ O app já gravou `perfilCanal`/`perfilNome` no pedido e **copiou os arquivos fix
 não mandou outra. O "Editar agora" põe no pedido à IA o bloco do perfil (padrão, regras, modelo, arquivos, análise).
 - **Quem manda**: CLAUDE.md (formato, safe zones, proibições) > o que o usuário escreveu no roteiro DESTE vídeo > as regras do canal >
   o modelo aprovado > o seu critério. O `pedido.json` já vem com as escolhas da tela, que partiram do perfil.
+- **Tela** (`escolherNoForm` no perfis.js): escolher um perfil é uma base nova do formulário. O que o perfil define entra; o que o perfil
+  anterior pôs e este não define volta ao padrão da tela; "Nenhum" desfaz. No vídeo animado, **perfil sem estilo = estilo "livre"**
+  (nunca o Explicativo da tela): estilo, paleta e transições saem do modelo aprovado, da descrição e das regras do canal.
+  Estilo/paleta/transição que o usuário trocou na tela, diferente do perfil, vale por cima dele só naquele vídeo (o pedido à IA diz isso).
 - **Modelo aprovado** = base do `edicao.json`: copiar a configuração (legenda, música e volumes, webcam, fundo, transições, motionBlur,
   zooms, assinatura, elementos fixos, ritmo, jeito das cenas) e trocar TODO o conteúdo. Caminhos de arquivo do modelo são relativos à
   pasta do vídeo de onde ele veio: ajustar.
@@ -55,7 +59,7 @@ não mandou outra. O "Editar agora" põe no pedido à IA o bloco do perfil (padr
   só quando o dono pede mudança para TODOS os vídeos.
 - **"⭐ Guardar no perfil"** (caixinha na janela de ajuste): o ajuste vale para os próximos vídeos. Depois de fazer o ajuste, escrever em
   `trabalho\regra-perfil.txt` a REGRA GERAL (1–2 frases, imperativo, sem o conteúdo deste vídeo; ex.: "abaixa a música, tá alta" →
-  "Música fixa em 3% o vídeo todo"). O app acrescenta a regra no perfil e troca o modelo aprovado pelo `edicao.json` deste vídeo.
+  "Música em 10% o vídeo todo"). O app acrescenta a regra no perfil e troca o modelo aprovado pelo `edicao.json` deste vídeo.
 
 ## Criar um perfil (tarefa da IA: tela "✨ Criar perfil com a IA" ou "⭐ Virar perfil" em Meus vídeos)
 Entrada no `projetos\perfis\<id>\pedido.json`: `comoSao` (texto do usuário), `deVideo` (perfil nascido de um vídeo pronto: o app já
@@ -73,12 +77,12 @@ copiou o edicao.json dele como modelo), `link` (YouTube: o app baixa os primeiro
   "canal": "1–2 frases: assunto e público",
   "regrasRoteiro": "regras de fala/roteiro do canal (gancho, voz, bordões), se der para deduzir",
   "video": {
-    "formato": "animado", "orientacao": "horizontal", "estilo": "padrao", "visual": "volktra", "transicao": "deslizar",
-    "marca": "", "musica": "lofi", "musicaVolume": 0.03, "musicaFixa": true, "volumeEfeitos": 0.03,
-    "ritmo": 4.5, "duracao": "", "chamadaFinal": "", "legenda": "Space Grotesk, tema volktra; só onde a tela não escreve nada",
+    "formato": "video-narracao", "orientacao": "vertical", "estilo": "", "visual": "", "transicao": "",
+    "marca": "", "musica": "lofi", "musicaVolume": 0.15, "musicaFixa": false, "volumeEfeitos": 0.5,
+    "ritmo": 3, "duracao": "", "chamadaFinal": "", "legenda": "Arial Black, tema clássico, um pouco mais alta que o normal",
     "descricao": "como os vídeos do canal são, em 2–4 frases",
-    "webcam": { "posicao": "sup-dir", "formato": "original", "tamanho": 22, "borda": "#22F23C", "modo": "loop" },
-    "regras": ["Uma cena a cada 4–5 s", "Webcam no canto superior direito o vídeo todo", "..."],
+    "webcam": null,
+    "regras": ["Uma troca a cada 3 s", "Logo no canto superior direito o vídeo todo", "..."],
     "analise": "tópicos curtos do que foi aprendido nas referências"
   }
 }

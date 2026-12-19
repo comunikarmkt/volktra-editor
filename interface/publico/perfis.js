@@ -55,18 +55,33 @@ const PF = (() => {
     r.textContent = [FORMATOS[v.formato] && v.formato ? FORMATOS[v.formato] : '', v.orientacao === 'horizontal' ? '16:9' : v.orientacao === 'vertical' ? '9:16' : '',
       v.regras ? `${v.regras} regra(s)` : '', v.webcam ? 'webcam do canal entra sozinha' : '', v.arquivos ? `${v.arquivos} arquivo(s) fixo(s)` : '', v.modelo ? 'modelo aprovado' : ''].filter(Boolean).join(' · ');
   }
+  // Escolher um perfil = base nova do formulário: o que o perfil define entra; o que o perfil ANTERIOR tinha posto e este não define
+  // volta ao padrão da tela (não fica "herança" do outro perfil). "Nenhum" desfaz o que o último perfil pôs.
+  // Vídeo animado: perfil sem estilo deixa o estilo em LIVRE (o padrão do canal decide), nunca no Explicativo da tela.
   async function escolherNoForm(form, id) {
     resumoBarra(form);
-    if (!id) return;
-    let p; try { p = await lerJson(await fetch(`/api/perfis/${encodeURIComponent(id)}`)); } catch { return; }
-    const v = p.video || {};
-    if (v.orientacao) form.querySelector(`[id$="-orientacao"] .opcao[data-v="${v.orientacao}"]`)?.click();
-    if (['somente-video', 'video-narracao'].includes(v.formato)) form.querySelector(`#n-formato .opcao[data-v="${v.formato}"]`)?.click();
-    if (form.closest('#tela-animado') && typeof AN !== 'undefined') AN.aplicarPerfil?.(v);
+    const antes = form._doPerfil || null;
+    let v = null, nome = '', legModelo = null;
+    if (id) { try { const p = await lerJson(await fetch(`/api/perfis/${encodeURIComponent(id)}`)); v = p.video || {}; nome = p.nome || ''; legModelo = p.modeloLegenda || null; } catch { return; } }
+    if (form.querySelector('.sel-perfil')?.value !== id) return; // trocou de novo enquanto lia
+    if (!v && !antes) return;
+    const n = v || {}, a = antes || {};
+    const ori = n.orientacao || (a.orientacao ? 'vertical' : '');
+    if (ori) form.querySelector(`[id$="-orientacao"] .opcao[data-v="${ori}"]`)?.click();
+    if (['somente-video', 'video-narracao'].includes(n.formato)) form.querySelector(`#n-formato .opcao[data-v="${n.formato}"]`)?.click();
+    if (form.closest('#tela-animado') && typeof AN !== 'undefined') AN.aplicarPerfil?.(v, nome);
     const gm = form.querySelector('[id$="-musica"].atalhos');
-    if (gm && v.musica) { const c = gm.querySelector(`.chip[data-v="${CSS.escape(v.musica === 'nenhuma' ? '' : v.musica)}"]`); if (c) { escolherUnico(gm, c.dataset.v); delete gm.dataset.quer; } else gm.dataset.quer = v.musica; }
-    const ch = form.querySelector('[id$="-chamada"]'); if (ch && v.chamadaFinal && !ch.value.trim()) ch.value = v.chamadaFinal;
-    const sm = form.querySelector('.sel-marca'); if (sm && v.marca && [...sm.options].some((o) => o.value === v.marca)) { sm.value = v.marca; sm.dataset.mexeu = '1'; }
+    if (gm && n.musica) { const c = gm.querySelector(`.chip[data-v="${CSS.escape(n.musica === 'nenhuma' ? '' : n.musica)}"]`); if (c) { escolherUnico(gm, c.dataset.v); delete gm.dataset.quer; } else gm.dataset.quer = n.musica; }
+    else if (gm && a.musica && !form.closest('#tela-animado')) { escolherUnico(gm, ''); delete gm.dataset.quer; } // no animado, a música volta com o estilo
+    const ch = form.querySelector('[id$="-chamada"]');
+    if (ch && (!ch.value.trim() || (a.chamadaFinal && ch.value.trim() === a.chamadaFinal))) ch.value = n.chamadaFinal || '';
+    const sm = form.querySelector('.sel-marca');
+    if (sm && n.marca && [...sm.options].some((o) => o.value === n.marca)) { sm.value = n.marca; sm.dataset.mexeu = '1'; }
+    else if (sm && a.marca && sm.value === a.marca) { sm.value = [...sm.options].find((o) => / \(padrão\)$/.test(o.textContent))?.value || ''; delete sm.dataset.mexeu; }
+    const lg = form.querySelector('.leg-config')?.parentElement?._leg; // legenda: a do modelo aprovado do perfil
+    if (lg && legModelo) lg.aplicar(legModelo); else if (lg && form._legDoPerfil) lg.limpar();
+    form._legDoPerfil = !!legModelo;
+    form._doPerfil = v;
     form.querySelector('.enviar') && form.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
@@ -87,10 +102,10 @@ const PF = (() => {
         <div class="form-grade">
           <div class="bloco largo">
             <h2><span class="num">1</span> O canal</h2>
-            <div class="linha-2" style="margin-top:0"><div><label class="rotulo">Nome do perfil</label><input class="campo" id="pf-nome" maxlength="60" placeholder="Ex.: Dev Oculto"></div>
-              <div><label class="rotulo">Sobre o canal <span class="opcional">assunto, público</span></label><input class="campo" id="pf-canal" maxlength="1500" placeholder="Ex.: tutoriais de programação para iniciantes, sem enrolação"></div></div>
+            <div class="linha-2" style="margin-top:0"><div><label class="rotulo">Nome do perfil</label><input class="campo" id="pf-nome" maxlength="60" placeholder="Ex.: Meu canal de receitas"></div>
+              <div><label class="rotulo">Sobre o canal <span class="opcional">assunto, público</span></label><input class="campo" id="pf-canal" maxlength="1500" placeholder="Ex.: receitas rápidas para o dia a dia, para quem está começando"></div></div>
             <label class="rotulo" style="margin-top:14px">Como os vídeos do canal são</label>
-            <textarea class="campo" id="pf-descricao" maxlength="4000" style="min-height:80px" placeholder="Ex.: horizontal, eu narrando enquanto mostro a tela; uma cena a cada 4–5 s; webcam pixelada no canto; música baixinha o tempo todo; logos das ferramentas que eu cito"></textarea>
+            <textarea class="campo" id="pf-descricao" maxlength="4000" style="min-height:80px" placeholder="Ex.: vertical, eu narrando enquanto mostro o preparo; uma troca a cada 3 s; texto que pula em cada ingrediente; música animada baixinha; logo no canto"></textarea>
           </div>
           <div class="bloco">
             <h2><span class="num">2</span> Formato e visual</h2>
@@ -98,7 +113,7 @@ const PF = (() => {
             <div class="linha-2"><div><label class="rotulo">Estilo de edição <span class="opcional">animado</span></label><select class="campo" id="pf-estilo"></select></div><div><label class="rotulo">Paleta de cores</label><select class="campo" id="pf-visual"></select></div></div>
             <div class="linha-2"><div><label class="rotulo">Transição</label><select class="campo" id="pf-transicao"></select></div><div><label class="rotulo">Marca (Minha marca)</label><select class="campo" id="pf-marca"></select></div></div>
             <div class="linha-2"><div><label class="rotulo">Duração <span class="opcional">sem narração</span></label><select class="campo" id="pf-duracao"></select></div><div><label class="rotulo">Chamada no final</label><input class="campo" id="pf-chamada" maxlength="60" placeholder="vazio = a IA escolhe"></div></div>
-            <label class="rotulo" style="margin-top:10px">Legenda <span class="opcional">jeito do canal</span></label><input class="campo" id="pf-legenda" maxlength="300" placeholder="Ex.: Space Grotesk, tema volktra; só onde a tela não escreve nada">
+            <label class="rotulo" style="margin-top:10px">Legenda <span class="opcional">jeito do canal</span></label><input class="campo" id="pf-legenda" maxlength="300" placeholder="Ex.: Arial Black, tema clássico; um pouco mais alta que o normal">
           </div>
           <div class="bloco">
             <h2><span class="num">3</span> Som e ritmo</h2>
@@ -112,7 +127,7 @@ const PF = (() => {
             <h2><span class="num">4</span> Regras de edição do canal</h2>
             <p class="dica" style="margin-left:0">O coração do perfil: a IA confere cada regra antes de entregar. Nascem da criação do perfil e de cada ajuste marcado como <b>⭐ Guardar no perfil</b>.</p>
             <div class="pf-regras" id="pf-regras"></div>
-            <div class="pf-linha"><input class="campo" id="pf-regra-nova" maxlength="600" placeholder="Ex.: Webcam no canto superior direito o vídeo todo"><button class="botao fantasma" id="pf-regra-add">+ Acrescentar regra</button></div>
+            <div class="pf-linha"><input class="campo" id="pf-regra-nova" maxlength="600" placeholder="Ex.: Logo no canto superior direito o vídeo todo"><button class="botao fantasma" id="pf-regra-add">+ Acrescentar regra</button></div>
           </div>
           <div class="bloco">
             <h2><span class="num">5</span> Arquivos fixos</h2>
@@ -139,7 +154,7 @@ const PF = (() => {
             <label class="rotulo" style="margin-top:10px">O que a IA aprendeu com as referências <span class="opcional">pode editar</span></label>
             <textarea class="campo" id="pf-analise" maxlength="6000" style="min-height:70px" placeholder="(vazio)"></textarea>
             <label class="rotulo" style="margin-top:14px">Regras de roteiro (fala, gancho, bordões)</label>
-            <textarea class="campo" id="pf-regras-roteiro" maxlength="4000" style="min-height:70px" placeholder="Ex.: narração informal, 1ª pessoa, frases curtas; gancho nos primeiros 5 s"></textarea>
+            <textarea class="campo" id="pf-regras-roteiro" maxlength="4000" style="min-height:70px" placeholder="Ex.: frases curtas, em 1ª pessoa; gancho nos primeiros 3 s; termina pedindo para salvar a receita"></textarea>
             <p class="dica" style="margin:6px 0 0" id="pf-roteiro-info"></p>
           </div>
         </div>
@@ -337,10 +352,10 @@ const PF = (() => {
       <div><h2 style="margin:0">✨ Criar perfil de canal com a IA</h2><div class="meta">A IA estuda o que você mandar e monta o padrão do canal${''} (e um vídeo piloto, no vídeo animado). Você confere tudo antes de salvar.</div></div>
       <div class="pf-rolagem">
         <div class="pf-devideo escondido" id="pfc-devideo"></div>
-        <div class="linha-2" style="margin-top:0"><div><label class="rotulo">Nome do perfil</label><input class="campo" id="pfc-nome" maxlength="60" placeholder="Ex.: Dev Oculto"></div>
-          <div><label class="rotulo">Sobre o canal <span class="opcional">assunto, público</span></label><input class="campo" id="pfc-canal" maxlength="1500" placeholder="Ex.: tutoriais de programação, público iniciante"></div></div>
+        <div class="linha-2" style="margin-top:0"><div><label class="rotulo">Nome do perfil</label><input class="campo" id="pfc-nome" maxlength="60" placeholder="Ex.: Meu canal de receitas"></div>
+          <div><label class="rotulo">Sobre o canal <span class="opcional">assunto, público</span></label><input class="campo" id="pfc-canal" maxlength="1500" placeholder="Ex.: receitas rápidas, público iniciante"></div></div>
         <label class="rotulo" style="margin-top:14px">Como os vídeos devem ser <span class="opcional">quanto mais detalhe, melhor</span></label>
-        <textarea class="campo" id="pfc-como" maxlength="4000" style="min-height:96px" placeholder="Ex.: horizontal 16:9; eu narro (voz gravada) mostrando a tela; webcam pixelada em loop no canto de cima à direita; verde e preto; uma cena a cada 4–5 s; glitch nas viradas; música baixinha fixa o vídeo todo; legenda só quando a tela não tem texto"></textarea>
+        <textarea class="campo" id="pfc-como" maxlength="4000" style="min-height:96px" placeholder="Ex.: vertical 9:16; eu narro (voz gravada) mostrando o preparo; logo pequena no canto de cima; cores quentes; uma troca a cada 3 s; zoom nos momentos-chave; música animada baixinha; legenda grande amarela embaixo"></textarea>
         <div class="linha-2"><div><label class="rotulo">Formato</label><select class="campo" id="pfc-formato"></select></div><div><label class="rotulo">Proporção</label><select class="campo" id="pfc-orientacao"></select></div></div>
         <div class="pfc-sem-devideo">
           <label class="rotulo" style="margin-top:14px">Vídeos de referência <span class="opcional">opcional · a IA aprende o jeito de editar</span></label>

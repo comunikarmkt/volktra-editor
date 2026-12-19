@@ -31,6 +31,10 @@
   Menu lateral: logo e "Ir para…" fixos em cima, `#lateral-nav` com rolagem própria, "Modelo do Claude" sempre visível embaixo.
   **Nunca pôr etiqueta "NOVO"/"novo"** em itens do menu, cartões ou botões. Item novo do menu vai dentro do `#lateral-nav` (e um apelido de busca em `APELIDOS` no tema.js). A lateral usa `overflow: clip`
   (com `hidden`, `scrollIntoView` rolava a lateral inteira e escondia a logo).
+- **Botão que ainda não pode ser usado diz o que falta**: `travarBotao(botao, 'O que falta.')` (index.html) deixa ele com cara de
+  desabilitado, mostra o aviso ao lado (`.falta-dica`) e faz o aviso tremer no clique; `travarBotao(botao, null)` libera. Formulário
+  de pedido: `prepararBotao(form, faltando)` já faz isso e confere quando a tela abre. **Nunca deixar `disabled` sem explicar**:
+  `disabled` só para "ocupado" (enviando, processando) ou com `title`/texto ao lado dizendo o motivo.
 - Layout: as telas ocupam a largura toda da área principal (sem largura máxima nem centralização). Os blocos dos formulários
   ficam dentro de `<div class="form-grade">`: a partir de 1440 px os passos andam em LINHAS na ordem (1 | 2, 3 | 4…), e os
   dois cards de cada linha ficam com a mesma altura; abaixo disso, 1 por linha. Bloco grande (legenda, estilo, roteiro

@@ -197,11 +197,10 @@ O `animado.mjs` serve `node_modules\three` em `/three/` (importmap) e o `tres.js
   Critério de qual objeto usar para cada assunto: skill **video-animado**.
 
 ## Foto para thumbnail e quadro em pé (animado.mjs)
-- `--foto SEG [--saida trabalho/foto.jpg] [--expr feliz|assustado|bravo|decidido|preocupado|cansado] [--olhar] [--aproximar 1.5] [--com-textos]`:
-  um quadro limpo no tamanho do vídeo (sem legenda; sem selo, transição e moldura; no mundo de blocos também sem título, placa e HUD).
-  Expressão, olhar para a câmera e aproximar valem para o personagem de blocos. A tela usa no menu Thumbnail ("📸 Foto do motor").
+- `--foto SEG [--saida trabalho/foto.jpg] [--com-textos]`:
+  um quadro limpo no tamanho do vídeo (sem legenda; sem selo, transição e moldura). A tela usa no menu Thumbnail ("📸 Foto do motor").
 - `--orientacao vertical` (com `--trecho`, `--t`, `--previa`): as mesmas cenas desenhadas em pé (1080x1920). As cenas 2D se ajeitam
-  sozinhas; no mundo de blocos a câmera fica onde estava e a lente fecha (`--zoom-vertical 2.2`). Usado pelos cortes em pé
+  sozinhas. Usado pelos cortes em pé
   (skill cortes, "Cortes de vídeo animado").
 
 ## CENAS DO USUÁRIO (biblioteca `cenas\`, `motor\cenas.mjs`, menu Cenas)

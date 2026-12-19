@@ -320,6 +320,13 @@ export function blocoVideoDoPerfil(p, ped = {}) {
     p.canal ? `Sobre o canal: ${p.canal}` : '',
     v.descricao ? `Como os vídeos do canal são: ${v.descricao}` : '',
     formato.length ? `Padrão do canal: ${formato.join(' · ')}.` : '',
+    ped.estilo === 'livre' && v.estilo !== 'livre' ? 'O pedido está no estilo "livre" porque o perfil não fixa um estilo: o estilo, a paleta, as transições e o jeito das cenas'
+      + ' saem do MODELO APROVADO, da descrição e das REGRAS DO CANAL (não do Explicativo; a paleta do pedido só vale se nem o perfil nem o modelo tiverem uma).'
+      + ' O roteiro e os pedido.momentos vão por cima.' : '',
+    ...[['estilo', v.estilo, ped.estilo], ['paleta', v.visual, ped.visual], ['transição', v.transicao, ped.transicao]]
+      .filter(([, doPerfil, daTela]) => doPerfil && daTela && daTela !== 'livre' && daTela !== doPerfil)
+      .map(([nome, doPerfil, daTela]) => `O usuário TROCOU na tela, só neste vídeo: ${nome} do canal "${doPerfil}" → "${daTela}". Vale o da tela; do modelo aprovado`
+        + ' e das regras, use o que não briga com isso e diga na última mensagem o que não deu para seguir.'),
     v.regras.length ? ['REGRAS DO CANAL (o dono aprovou; confira cada uma antes de entregar):', ...v.regras.map((r, i) => `${i + 1}. ${r.texto}${r.em ? ` (${quando(r.em)})` : ''}`)].join('\n') : '',
     modelo ? `MODELO APROVADO: ${P}\\modelo-edicao.json (do vídeo ${v.modelo.de}). É a BASE do edicao.json: copie a configuração (legenda, música e volumes, webcam,`
       + ' fundo, transições, motionBlur, zooms, assinatura, elementos fixos, o ritmo e o jeito das cenas) e troque TODO o conteúdo pelo deste roteiro.'
@@ -385,8 +392,8 @@ export function promptPerfil(id, ajuste, temSaida, { perfil, pedido }) {
       'músicas e mais), node motor\\sons.mjs (músicas e efeitos do usuário) e as marcas em projetos\\marcas\\*\\marca.json. Use só ids que existem.',
       `Escreva ${P}\\proposta.json no formato do perfis.md: canal, regrasRoteiro, video { formato, orientacao, estilo, visual, transicao, marca, musica,`,
       'musicaVolume, musicaFixa, volumeEfeitos, ritmo, duracao, chamadaFinal, legenda, descricao, webcam, regras: [ ... ], analise }.',
-      'As REGRAS são o coração do perfil: frases curtas, no imperativo, uma coisa verificável por regra (ex.: "Uma cena a cada 4–5 s", "Legenda só onde a tela',
-      'não escreve nada", "Webcam no canto superior direito o vídeo todo"), sem citar o assunto dos exemplos. 5 a 15 regras.',
+      'As REGRAS são o coração do perfil: frases curtas, no imperativo, uma coisa verificável por regra (ex.: "Uma troca a cada 3 s", "Legenda amarela',
+      'na parte de baixo", "Logo no canto superior direito o vídeo todo"), sem citar o assunto dos exemplos. 5 a 15 regras.',
       'O que é marca do canal e nenhuma cena faz (um mascote animado, uma moldura, uma vinheta): crie uma CENA DO USUÁRIO (skill video-animado, "CENAS DO',
       'USUÁRIO") e cite o id dela numa regra. Coisa pequena demais para virar cena: descreva na regra o mais parecido que o motor faz.',
       ...(piloto ? [
@@ -428,6 +435,8 @@ export function criarPerfis({ RAIZ: raiz = RAIZ, PROJETOS, criarEditor, baixarLi
       tarefa: e ? { status: e.status, resumo: e.resumo || null, erro: e.erro || null } : null,
       baixando: baixando.get(id) || null,
       modeloArquivo: fs.existsSync(path.join(P, 'modelo-edicao.json')),
+      // a legenda do modelo aprovado: os formulários aplicam ela ao escolher o perfil (senão o pedido vai com a legenda padrão da tela)
+      modeloLegenda: (({ ativa, fonte, tamanho, tema, maiusculas, y } = {}) => ({ ativa, fonte, tamanho, tema, maiusculas, y }))(lerJson(path.join(P, 'modelo-edicao.json'))?.legenda || undefined),
     };
   }
 

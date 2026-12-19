@@ -1258,6 +1258,7 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
           <button class="chip" data-txt="- Janela digitando / chat: &quot;___&quot;">+ Terminal/chat</button>
         </div>
         <p class="dica livre-aviso escondido" id="a-livre-aviso"><b>Estilo livre:</b> detalhe bem o que você quer em cada momento do vídeo, de preferência com o tempo, por exemplo: <i>[0:00–0:03] gancho com texto gigante · [0:03–0:08] 3 cards · [0:08–0:12] moeda 3D girando · giro na troca · [0:12–0:15] chamada final</i>. O que você não disser, o Claude decide. Pediu algo que o programa ainda não tem (ex.: <i>um sistema solar em 3D</i>)? O Claude <b>cria a cena</b> e ela fica no menu <b>Cenas</b> para os próximos vídeos.</p>
+        <p class="dica livre-aviso escondido" id="a-livre-perfil"><b>Livre, no padrão do perfil:</b> o vídeo segue o jeito do canal (regras, modelo aprovado, descrição do perfil) e o que você escrever no roteiro. Os momentos abaixo são opcionais: o que você marcar ali é feito à risca. Quer outro estilo só neste vídeo? Escolha um em "Estilo de edição", logo abaixo: ele vale por cima do perfil.</p>
         <div class="pf-momentos escondido" id="a-momentos">
           <div class="rotulo" style="margin-top:14px">Momentos do vídeo <span class="opcional">opcional · no Livre, cada momento é feito à risca, na ordem e no tempo</span></div>
           <div id="a-momentos-lista"></div>
@@ -3292,8 +3293,34 @@ async function enviarPedido(form, dados, videos, narracao, materiais = [], poses
   }
 }
 function prepararBotao(form, faltando) {
-  return () => { const f = faltando(); const b = $('.enviar', form); b.disabled = !!f; b.title = f || ''; $('.erro-msg', form).textContent = ''; };
+  const atualizar = () => { travarBotao($('.enviar', form), faltando()); $('.erro-msg', form).textContent = ''; };
+  queueMicrotask(() => { try { atualizar(); } catch {} }); // já mostra o que falta quando a tela abre
+  return atualizar;
 }
+// Botão que ainda não pode ser usado diz SEMPRE o que falta: texto visível ao lado dele (.falta-dica) e, no clique,
+// o texto treme. Não usa "disabled" para isso: botão desabilitado não recebe clique e deixa o usuário sem saber o que fazer.
+// (disabled continua valendo para "ocupado": enviando, gravando, processando.)
+function travarBotao(b, falta) {
+  if (!b) return;
+  b.disabled = false;
+  b.classList.toggle('travado', !!falta);
+  if (falta) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+  b.title = falta || '';
+  if (!falta) { b._faltaDica?.remove(); b._faltaDica = null; return; }
+  if (!b._faltaDica) {
+    const d = document.createElement('span'); d.className = 'falta-dica'; d.setAttribute('role', 'status');
+    const erro = b.parentElement?.querySelector(':scope > .erro-msg');
+    if (erro) erro.after(d); else b.before(d);
+    b._faltaDica = d;
+  }
+  b._faltaDica.textContent = '⚠ ' + falta;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('.travado'); if (!b) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  const d = b._faltaDica; if (!d) return;
+  d.classList.remove('chamar'); void d.offsetWidth; d.classList.add('chamar');
+}, true);
 
 /* ================= BIBLIOTECA DE FONTES ================= */
 // FONTES = [{ arquivo, completo, familia, escala, padrao, origem, licenca }]
@@ -3581,9 +3608,21 @@ function criarLegenda(alvo, { orientacao, video, tutorial = false, aoMudar = () 
     desenharTemas(); desenhar(); aoMudar();
   });
   desenharFontes(); desenharTemas(); desenharCores(); desenhar();
-  return {
+  return alvo._leg = {
     desenhar,
     valor: () => ({ ativa: st.ativa, fonte: st.fonte, y: st.y, tamanho: st.tamanho, tema: st.tema, ...st.mud, maiusculas: st.maiusculas }),
+    // legenda de um perfil de canal (a do modelo aprovado: perfis.js); o que não vier fica como está
+    aplicar(c = {}) {
+      if (c.fonte && FONTES.some(f => f.arquivo === c.fonte)) st.fonte = c.fonte;
+      if (c.tema && TEMAS[c.tema]) { st.tema = c.tema; st.mud = {}; }
+      if (typeof c.maiusculas === 'boolean') st.maiusculas = c.maiusculas;
+      if (+c.tamanho) { st.tamanho = Math.round(Math.min(140, Math.max(70, +c.tamanho))); q('.leg-tam').value = st.tamanho; }
+      if (c.y !== undefined) st.y = c.y === null ? null : +c.y || null;
+      if (typeof c.ativa === 'boolean') st.ativa = c.ativa;
+      $$('.leg-ativa .chip', alvo).forEach(o => o.classList.toggle('sel', o.dataset.v === (st.ativa ? 'sim' : 'nao')));
+      $$('.leg-letras .chip', alvo).forEach(o => o.classList.toggle('sel', o.dataset.v === (st.maiusculas ? 'sim' : 'nao')));
+      desenharFontes(); desenharTemas(); desenharCores(); desenhar(); aoMudar();
+    },
     limpar() {
       Object.assign(st, { ativa: true, fonte: fontePadrao()?.arquivo || null, y: null, tamanho: 100, tema: TEMA_PADRAO, mud: {}, maiusculas: true });
       q('.leg-tam').value = 100;
@@ -3826,6 +3865,7 @@ const TR = (() => {
 const AN = (() => {
   const form = $('#tela-animado .formulario');
   let fala = 'nenhuma', visual = 'volktra', estilo = 'padrao', transicao = '', TRANSICOES = {}, PALETAS = {}, leg = null;
+  let VISUAL_PADRAO = 'volktra', perfilNome = ''; // perfilNome = perfil de canal escolhido na barra do formulário (perfis.js)
   const validar = () => { botao(); leg?.desenhar(); };
   let wc = null; // webcam por cima
   const ori = ligarOrientacao($('#a-orientacao'), $('#a-plataformas'), () => { validar(); wc?.desenhar(); });
@@ -3839,7 +3879,7 @@ const AN = (() => {
   // paletas (vêm do motor\visuais.mjs)
   async function carregarPaletas() {
     let estilosMotor = {}, excluidos = [];
-    try { const d = await (await fetch('/api/visuais')).json(); PALETAS = d.paletas; visual = d.padrao; TRANSICOES = d.transicoes || {}; estilosMotor = d.estilos || {}; excluidos = d.excluidos || []; } catch { PALETAS = {}; }
+    try { const d = await (await fetch('/api/visuais')).json(); PALETAS = d.paletas; visual = VISUAL_PADRAO = d.padrao; TRANSICOES = d.transicoes || {}; estilosMotor = d.estilos || {}; excluidos = d.excluidos || []; } catch { PALETAS = {}; }
     desenharPaletas(); desenharTransicoes(); TR.desenhar(TRANSICOES);
     adicionarEstilos(estilosMotor, excluidos);
     marcarMusica($('#a-musica'), MUSICA_DO_ESTILO[estilo] || ''); // a música do estilo marcado (padrão: Explicativo)
@@ -3885,7 +3925,9 @@ const AN = (() => {
     estilo = e;
     $$('#a-estilo .estilo-op').forEach(b => b.classList.toggle('sel', b.dataset.e === e));
     $('#a-bloco-cores').classList.toggle('escondido', e !== 'padrao' && e !== 'livre');
-    $('#a-livre-aviso').classList.toggle('escondido', e !== 'livre');
+    $('#a-livre-aviso').classList.toggle('escondido', e !== 'livre' || !!perfilNome);
+    $('#a-livre-perfil').classList.toggle('escondido', e !== 'livre' || !perfilNome);
+    if (perfilNome) $('#a-livre-perfil b').textContent = 'Livre, no padrão do perfil «' + perfilNome + '»:';
     $('#a-momentos').classList.toggle('escondido', e !== 'livre');
     if (e === 'livre' && !momentos.length) { momentos.push({ de: '', ate: '', texto: '' }); desenharMomentos(); }
     marcarMusica($('#a-musica'), MUSICA_DO_ESTILO[e] || '');
@@ -3998,11 +4040,14 @@ const AN = (() => {
     async usarEstilo(id) { await atualizarEstilos(); escolherEstilo(id); $('#a-estilo')?.closest('.bloco')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     usarTransicao(id) { transicao = id; desenharTransicoes(); },
     // perfil de canal escolhido no topo do formulário (interface\publico\perfis.js): estilo, paleta, transição e duração do canal
-    aplicarPerfil(v = {}) {
-      if (v.estilo && (v.estilo === 'livre' || $(`#a-estilo .estilo-op[data-e="${CSS.escape(v.estilo)}"]`))) escolherEstilo(v.estilo);
-      if (v.visual && PALETAS[v.visual]) { visual = v.visual; desenharPaletas(); }
-      if (v.transicao && TRANSICOES[v.transicao]) { transicao = v.transicao; desenharTransicoes(); TR.marcar(transicao); }
-      if (v.duracao) escolherUnico($('#a-duracao'), v.duracao);
+    // v = padrão de vídeo do perfil (null = 'Nenhum'). O que o perfil não define volta ao padrão da tela; perfil sem estilo = Livre.
+    aplicarPerfil(v, nome = '') {
+      perfilNome = v ? nome || 'do canal' : '';
+      const temEstilo = v?.estilo && (v.estilo === 'livre' || $(`#a-estilo .estilo-op[data-e="${CSS.escape(v.estilo)}"]:not(.escondido)`));
+      escolherEstilo(temEstilo ? v.estilo : v ? 'livre' : 'padrao');
+      visual = v?.visual && PALETAS[v.visual] ? v.visual : VISUAL_PADRAO; desenharPaletas();
+      transicao = v?.transicao && TRANSICOES[v.transicao] ? v.transicao : ''; desenharTransicoes(); TR.marcar(transicao);
+      escolherUnico($('#a-duracao'), v?.duracao || 'auto');
       validar();
     },
     limpar() {
@@ -4015,7 +4060,10 @@ const AN = (() => {
       $('#a-bloco-narracao').classList.add('escondido');
       $$('#a-plataformas .chip').forEach(o => o.classList.remove('sel'));
       ori.escolher('vertical'); leg.limpar();
-      escolherUnico($('#a-duracao'), 'auto'); validar();
+      escolherUnico($('#a-duracao'), 'auto');
+      const sp = form.querySelector('.sel-perfil'); // o perfil continua escolhido na barra: o formulário limpo volta ao padrão dele
+      if (sp?.value) sp.dispatchEvent(new Event('change'));
+      validar();
     },
   };
 })();
@@ -4089,7 +4137,12 @@ const V = (() => {
     $('#v-resultado').classList.add('escondido'); parar();
     desenharArquivo(); botao();
   });
-  const botao = () => { $('#v-aprimorar').disabled = st.ocupado || !(st.arquivo || st.id); $('#v-erro').textContent = ''; };
+  const botao = () => {
+    const b = $('#v-aprimorar');
+    travarBotao(b, st.ocupado || st.arquivo || st.id ? null : 'Escolha o áudio da narração (passo 1).');
+    b.disabled = st.ocupado; $('#v-erro').textContent = '';
+  };
+  queueMicrotask(() => { try { botao(); } catch {} }); // já mostra o que falta quando a tela abre
 
   // ----- aprimorar -----
   function ajustes() {
@@ -4375,7 +4428,7 @@ const R = (() => {
   const pj = async (url, op = {}) => { const r = await fetch(url, op); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || 'Não consegui falar com o VolktraEditor.'); return j; };
   function resumo() {
     const p = perfis.find((x) => x.id === $('#r-perfil').value), el = $('#r-perfil-resumo');
-    $('#r-perfil-editar').disabled = !p;
+    $('#r-perfil-editar').disabled = !p;  $('#r-perfil-editar').title = p ? '' : 'Escolha um perfil primeiro.';
     el.classList.toggle('escondido', !p);
     if (p) el.innerHTML = `<b>${esc(p.nome)}</b>${p.canal ? ' · ' + esc(p.canal) : ''}<br>${p.modelos.length} roteiro${p.modelos.length === 1 ? '' : 's'}-modelo: ${esc(p.modelos.map((m) => m.nome).join(' · ') || 'nenhum (só regras)')}`;
   }
@@ -4497,9 +4550,10 @@ const B = (() => {
   const b = { lista: [], timer: null };
   const validar = () => {
     const f = !slug($('#b-titulo').value) ? 'Dê um nome para o estilo.' : !videos.itens.length ? 'Anexe pelo menos um vídeo de exemplo.' : null;
-    $('#b-enviar').disabled = !!f; $('#b-enviar').title = f || ''; $('#b-erro').textContent = '';
+    travarBotao($('#b-enviar'), f); $('#b-erro').textContent = '';
     return f;
   };
+  queueMicrotask(() => { try { validar(); } catch {} }); // já mostra o que falta quando a tela abre
   const videos = criarListaVideos($('#b-soltar'), $('#b-lista'), { semAvisos: true, aoMudar: validar });
   $('#b-titulo').addEventListener('input', () => { $('#b-pasta').innerHTML = `Pasta: ${esc(PROJ_TXT)}<b>estilo-${slug($('#b-titulo').value) || '…'}</b>`; validar(); });
   const subir = (id, item) => new Promise((ok, falha) => {
