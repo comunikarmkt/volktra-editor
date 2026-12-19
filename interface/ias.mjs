@@ -86,7 +86,7 @@ export function temOpcao(id, sub, opcao) {
 function normalizarFerramenta(nome, p = {}) {
   const n = String(nome || '').toLowerCase();
   const cmd = p.command ?? p.CommandLine ?? p.commandLine ?? p.cmd;
-  const arq = p.file_path ?? p.absolute_path ?? p.path ?? p.TargetFile ?? p.AbsolutePath ?? p.filePath ?? '';
+  const arq = p.file_path ?? p.absolute_path ?? p.path ?? p.Path ?? p.TargetFile ?? p.AbsolutePath ?? p.filePath ?? '';
   if (cmd && /shell|command|terminal|exec|bash|powershell/.test(n || 'shell'))
     return { nome: 'Bash', input: { command: Array.isArray(cmd) ? cmd.join(' ') : String(cmd), description: p.description || p.Description || '' } };
   if (/write|create/.test(n)) return { nome: 'Write', input: { file_path: String(arq) } };
@@ -268,16 +268,16 @@ function listarModelos(id, args) {
   let lista = {};
   if (iaInstalada(id)) {
     const r = rodarCurto(ADAPTADORES[id].comando, args);
-    const nomes = new Set();
+    const nomes = new Set(), rotulos = {};
     if (r.ok) {
       try { // JSON: qualquer slug/id/model que pareça nome de modelo
         const andar = (x) => { if (Array.isArray(x)) x.forEach(andar); else if (x && typeof x === 'object') for (const [k, v] of Object.entries(x)) { if (/^(slug|id|model)$/.test(k) && typeof v === 'string' && MODELO_OK.test(v)) nomes.add(v); else andar(v); } };
         andar(JSON.parse(r.stdout));
-      } catch { // texto: a 1ª palavra de cada linha
-        for (const l of r.stdout.split(/\r?\n/)) { const w = l.trim().replace(/^[-*•]\s*/, '').split(/\s+/)[0]; if (w && MODELO_OK.test(w) && /\d|-/.test(w)) nomes.add(w); }
+      } catch { // texto: a 1ª palavra de cada linha é o modelo; o resto, se tiver, é o nome (agy models: "gemini-helium-high<TAB>Gemini Helium (High)")
+        for (const l of r.stdout.split(/\r?\n/)) { const [w, ...resto] = l.trim().replace(/^[-*•]\s*/, '').split(/\s+/); if (w && MODELO_OK.test(w) && /\d|-/.test(w)) { nomes.add(w); if (resto.length) rotulos[w] = resto.join(' ').slice(0, 60); } }
       }
     }
-    lista = Object.fromEntries([...nomes].slice(0, 40).map((n) => [n, n]));
+    lista = Object.fromEntries([...nomes].slice(0, 40).map((n) => [n, rotulos[n] || n]));
   }
   cacheModelos.set(id, { em: Date.now(), lista });
   return lista;
