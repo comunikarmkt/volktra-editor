@@ -17,6 +17,16 @@ Vale para tudo que o app pede à IA: Editar agora, ajustes, cortes (e rodadas da
   estiver, abre o login da própria IA nesta janela (`claude auth login`, `codex login`, `agy login`; Gemini abre e pede /quit) e confere de novo.
   O menu lateral avisa se a IA escolhida está instalada mas sem conta conectada (`conectado: false` no `GET /api/claude`).
 
+## Mostrador de uso (tokens e cota)
+- Menu lateral, abaixo do esforço ("Uso da conta", `GET /api/ia/uso` → `usoIA()`): quanto já foi usado da conta e os tokens que o
+  VolktraEditor gastou hoje e em 7 dias com a IA escolhida. Atualiza ao abrir, ao trocar de IA, a cada 1 min e quando uma edição termina.
+- Quanto sobra da conta: **Claude** manda a cada tarefa (`rate_limit_event`: janela de 5 horas e semana; mostra "medido na última
+  tarefa"); **Antigravity** responde quando pergunta (`agy usage --json`, semana, cache 2 min, não gasta cota); **Codex e Gemini CLI**
+  não informam (o mostrador diz isso). Janela que já renovou desde a medição aparece como "renovou".
+- Tokens = entrada + cache (releitura, barata) + saída, somados ao vivo na tarefa (evento `tokens` do `rodarIA`) e trocados pelo total
+  que a IA manda no fim. Guardados em `projetos\uso-ia.json` (por dia e por IA, 90 dias). A janela de acompanhar a edição mostra os
+  tokens da tarefa ("até agora" enquanto roda) e a previsão mostra a mediana das edições do mesmo tipo **da mesma IA**.
+
 ## Planos grátis (para testar sem pagar)
 - **Antigravity**: plano individual grátis com cota semanal (conta Google pessoal). É o caminho para testar de graça.
 - **Gemini CLI**: o login grátis com conta Google pessoal acabou (o Google mandou esses usuários para o Antigravity CLI);

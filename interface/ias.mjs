@@ -96,6 +96,11 @@ function normalizarFerramenta(nome, p = {}) {
   return { nome: nome || 'ferramenta', input: p };
 }
 
+// ---------------------------------------------------------------- tokens (mesma conta para todas as IAs)
+// entrada = o que a IA leu de novo · cache = o que ela releu do cache (barato) · saida = o que ela escreveu (inclui o "pensar")
+const tk = (entrada = 0, saida = 0, cache = 0) => { const e = Math.max(0, +entrada || 0), s = Math.max(0, +saida || 0), c = Math.max(0, +cache || 0); return { entrada: e, saida: s, cache: c, total: e + s + c }; };
+const somarTk = (a, b) => tk((a?.entrada || 0) + (b?.entrada || 0), (a?.saida || 0) + (b?.saida || 0), (a?.cache || 0) + (b?.cache || 0));
+
 // ---------------------------------------------------------------- os adaptadores
 // Claude Code: o "agente" só lê/escreve arquivos e roda node (lista fechada de ferramentas, sem --dangerously-skip-permissions)
 const FERRAMENTAS_CLAUDE = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'Skill',
@@ -138,11 +143,21 @@ const ADAPTADORES = {
         if (x.type === 'content_block_start' && x.content_block?.type === 'thinking') ev.push({ tipo: 'pensando' });
         if (x.type === 'content_block_delta' && x.delta?.type === 'text_delta') { s.viuDelta = true; ev.push({ tipo: 'delta', texto: x.delta.text }); }
       }
+      if (j.type === 'assistant' && j.message?.usage && j.message.id && !(s.msgs ||= new Set()).has(j.message.id)) {
+        s.msgs.add(j.message.id); const u = j.message.usage;
+        ev.push({ tipo: 'tokens', ...tk(u.input_tokens, u.output_tokens, (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0)) });
+      }
+      if (j.type === 'rate_limit_event' && j.rate_limit_info?.unifiedWindows) {
+        const nomes = { five_hour: 'Janela de 5 horas', seven_day: 'Semana', seven_day_opus: 'Semana (Opus)', seven_day_sonnet: 'Semana (Sonnet)' };
+        ev.push({ tipo: 'limite', janelas: Object.entries(j.rate_limit_info.unifiedWindows).map(([id, w]) => ({ id, nome: nomes[id] || id,
+          usado: Math.max(0, Math.min(1, +w.utilization || 0)), renova: w.resetsAt ? w.resetsAt * 1000 : null, bloqueado: w.status && w.status !== 'allowed' })) });
+      }
       if (j.type === 'assistant') for (const c of j.message?.content || []) {
         if (c.type === 'text' && c.text.trim() && !s.viuDelta) ev.push({ tipo: 'mensagem', texto: c.text.trim() });
         if (c.type === 'tool_use') ev.push({ tipo: 'ferramenta', nome: c.name, input: c.input || {} });
       }
       if (j.type === 'result') ev.push({ tipo: 'fim', ok: !j.is_error && j.subtype === 'success', texto: j.result || '', custo: j.total_cost_usd ?? null, turnos: j.num_turns ?? null,
+        tokens: j.modelUsage ? Object.values(j.modelUsage).reduce((a, m) => somarTk(a, tk(m.inputTokens, m.outputTokens, (m.cacheReadInputTokens || 0) + (m.cacheCreationInputTokens || 0))), tk()) : null,
         negados: (j.permission_denials || []).map((d) => d.tool_name + (d.tool_input?.command ? `: ${d.tool_input.command}` : '')).slice(0, 10) });
       return ev;
     },
@@ -179,7 +194,8 @@ const ADAPTADORES = {
         if (it.type === 'web_search') ev.push({ tipo: 'ferramenta', nome: 'Pesquisa', input: { command: ' ', description: 'Pesquisando na internet' } });
         if (it.type === 'error' && it.message) ev.push({ tipo: 'erro', texto: it.message });
       }
-      if (j.type === 'turn.completed') s.turnos = (s.turnos || 0) + 1;
+      if (j.type === 'turn.completed') { s.turnos = (s.turnos || 0) + 1; const u = j.usage || {};
+        ev.push({ tipo: 'tokens', ...tk((u.input_tokens || 0) - (u.cached_input_tokens || 0), u.output_tokens, u.cached_input_tokens) }); }
       if (j.type === 'turn.failed') { s.falhou = true; ev.push({ tipo: 'erro', texto: j.error?.message || 'O Codex parou com erro.' }); }
       if (j.type === 'error' && j.message) ev.push({ tipo: 'erro', texto: j.message });
       return ev;
@@ -213,6 +229,7 @@ const ADAPTADORES = {
         const p = j.step_update || {};
         if (p.step_type === 'agent_response' && p.text_delta) ev.push({ tipo: 'delta', texto: p.text_delta });
         if (p.step_type === 'agent_response' && p.state === 'DONE') ev.push({ tipo: 'soltar' }); // fim desta mensagem
+        if (p.state === 'DONE' && p.usage) ev.push({ tipo: 'tokens', ...tk(p.usage.input_tokens, p.usage.output_tokens, p.usage.cache_read_tokens) });
         if (p.step_type === 'tool' && (p.tool_info || p.tool_name)) {
           s.passos = s.passos || new Set();
           if (!s.passos.has(p.step_index)) { s.passos.add(p.step_index); ev.push({ tipo: 'ferramenta', ...normalizarFerramenta(p.tool_info?.name || p.tool_name, p.tool_info?.parameters || {}) }); }
@@ -221,7 +238,8 @@ const ADAPTADORES = {
       if (j.event === 'result') {
         const r = j.result || {};
         if (r.error) ev.push({ tipo: 'erro', texto: r.error.message || String(r.error) });
-        ev.push({ tipo: 'fim', ok: r.status === 'SUCCESS', texto: r.response || '', custo: null, turnos: r.num_turns ?? null });
+        ev.push({ tipo: 'fim', ok: r.status === 'SUCCESS', texto: r.response || '', custo: null, turnos: r.num_turns ?? null,
+          tokens: r.usage ? tk(r.usage.input_tokens, r.usage.output_tokens, r.usage.cache_read_tokens) : null });
       }
       return ev;
     },
@@ -254,7 +272,10 @@ const ADAPTADORES = {
       if (j.type === 'error') ev.push({ tipo: 'erro', texto: j.message || '' });
       if (j.type === 'result') {
         if (j.error) ev.push({ tipo: 'erro', texto: j.error.message || String(j.error) });
-        ev.push({ tipo: 'fim', ok: j.status === 'success', texto: '', custo: null, turnos: null });
+        const st = j.stats || {};
+        ev.push({ tipo: 'fim', ok: j.status === 'success', texto: '', custo: null, turnos: null,
+          tokens: st.input_tokens != null || st.output_tokens != null || st.total_tokens != null
+            ? tk(st.input_tokens ?? st.input ?? Math.max(0, (st.total_tokens || 0) - (st.output_tokens || 0)), st.output_tokens ?? st.output, st.cached ?? st.cached_tokens) : null });
       }
       return ev;
     },
@@ -346,6 +367,55 @@ export function traduzirErroIA(ia, txt) {
   return t.slice(0, 600);
 }
 
+// ---------------------------------------------------------------- USO: tokens gastos e quanto sobra da conta (mostrador do menu lateral)
+// projetos\uso-ia.json = { dias: { 'AAAA-MM-DD': { <ia>: { tokens, tarefas } } }, limites: { <ia>: { janelas, em } } }
+// Quanto sobra da conta: Claude manda a cada tarefa (rate_limit_event: janela de 5 horas e semana), Antigravity responde quando
+// pergunta (agy usage --json), Codex e Gemini CLI não informam (fica só o que o VolktraEditor gastou).
+const ARQ_USO = path.join(RAIZ, 'projetos', 'uso-ia.json');
+const dia = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const lerUso = () => { try { const u = JSON.parse(fs.readFileSync(ARQ_USO, 'utf8')); return { dias: u.dias || {}, limites: u.limites || {} }; } catch { return { dias: {}, limites: {} }; } };
+const gravarUso = (u) => {
+  const dias = Object.keys(u.dias).sort().slice(-90); // 90 dias bastam
+  u.dias = Object.fromEntries(dias.map((d) => [d, u.dias[d]]));
+  try { fs.mkdirSync(path.dirname(ARQ_USO), { recursive: true }); fs.writeFileSync(ARQ_USO, JSON.stringify(u)); } catch {}
+};
+function registrarUso(ia, t) {
+  if (!t?.total) return;
+  const u = lerUso(), d = (u.dias[dia()] ||= {}), x = (d[ia] ||= { tokens: 0, tarefas: 0 });
+  x.tokens += t.total; x.tarefas += 1;
+  gravarUso(u);
+}
+function guardarLimites(ia, janelas) {
+  if (!Array.isArray(janelas) || !janelas.length) return;
+  const u = lerUso(); u.limites[ia] = { janelas, em: Date.now() }; gravarUso(u);
+}
+// Antigravity: a cota da semana a qualquer hora (não gasta nada). Cache de 2 min.
+const cacheCota = new Map();
+function contaAgora(ia) {
+  if (ia !== 'antigravity' || !iaInstalada(ia)) return null;
+  const c = cacheCota.get(ia); if (c && Date.now() - c.em < 120_000) return c.v;
+  let v = null;
+  const r = rodarCurto('agy', ['usage', '--json']);
+  try {
+    const grupos = JSON.parse(r.stdout).command?.data?.groups || [];
+    const janelas = grupos.flatMap((g) => (g.buckets || []).map((b) => ({ id: `${g.name}|${b.id}`,
+      nome: `${b.window === 'weekly' ? 'Semana' : b.window === 'daily' ? 'Hoje' : b.name}${grupos.length > 1 ? ` (${g.name})` : ''}`,
+      usado: Math.max(0, Math.min(1, 1 - (+b.remaining_fraction || 0))), renova: b.reset_time ? Date.parse(b.reset_time) : null })));
+    if (janelas.length) { v = { janelas, em: Date.now(), agora: true }; guardarLimites(ia, janelas); }
+  } catch {}
+  cacheCota.set(ia, { em: Date.now(), v });
+  return v;
+}
+/** para o mostrador: quanto sobra da conta (se a IA informa) + tokens que o VolktraEditor gastou hoje e nos últimos 7 dias */
+export function usoIA(ia = escolha().ia) {
+  const u = lerUso(), hoje = dia(), semana = new Set(Array.from({ length: 7 }, (_, i) => dia(Date.now() - i * 86_400_000)));
+  const somar = (filtro) => Object.entries(u.dias).filter(([d]) => filtro(d)).reduce((a, [, x]) => ({ tokens: a.tokens + (x[ia]?.tokens || 0), tarefas: a.tarefas + (x[ia]?.tarefas || 0) }), { tokens: 0, tarefas: 0 });
+  let conta = contaAgora(ia) || (u.limites[ia] ? { ...u.limites[ia], agora: false } : null);
+  // janela que já renovou desde a medição: o número velho não vale mais
+  if (conta) conta = { ...conta, janelas: conta.janelas.map((j) => (j.renova && j.renova < Date.now() ? { ...j, usado: null, renovou: true } : j)) };
+  return { ia, nome: adaptador(ia).nome, conta, informa: ia === 'claude' || ia === 'antigravity', hoje: somar((d) => d === hoje), semana: somar((d) => semana.has(d)) };
+}
+
 // ---------------------------------------------------------------- rodar
 /**
  * Chama a IA. modo 'agente' (pasta principal: lê/escreve arquivos e roda o motor) ou 'pergunta' (só texto, sem ferramentas).
@@ -357,7 +427,7 @@ export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esfor
   const texto = (A.preambulo && modo === 'agente' ? PREAMBULO_OUTRAS(A.nome) : '') + prompt;
   const proc = spawn(A.comando, A.args(modo, { modelo, esforco }), { cwd, shell: true, windowsHide: true, env: { ...process.env } });
   const s = {};
-  let resto = '', stderr = '', buffer = '', ultimo = '', final = null;
+  let resto = '', stderr = '', buffer = '', ultimo = '', final = null, tokens = tk();
   const erros = [];
   const soltar = () => { const t = buffer.trim(); buffer = ''; if (t) { ultimo = t; aoEvento({ tipo: 'mensagem', texto: t, deDeltas: true }); } };
   const tratar = (ev) => {
@@ -367,6 +437,8 @@ export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esfor
     if (ev.tipo === 'erro') { if (ev.texto) erros.push(ev.texto); aoEvento(ev); return; }
     if (ev.tipo === 'soltar') { soltar(); return; }
     if (ev.tipo === 'fim') { soltar(); final = ev; return; }
+    if (ev.tipo === 'tokens') { tokens = somarTk(tokens, ev); aoEvento({ tipo: 'tokens', ...tokens }); return; }
+    if (ev.tipo === 'limite') { guardarLimites(ia, ev.janelas); aoEvento(ev); return; }
     aoEvento(ev);
   };
   proc.stdout.on('data', (b) => {
@@ -386,8 +458,11 @@ export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esfor
       const okFinal = codigo === 0 && !s.falhou && (final ? final.ok !== false : true);
       // links markdown para arquivos ([x](file:///...)) viram só o nome: a tela mostra texto simples
       const limpo = (x) => String(x || '').replace(/\[([^\]]+)\]\(file:\/\/\/[^)]*\)/g, '$1').trim();
+      // tokens: o total que a IA manda no fim vale mais que a soma ao vivo (que pode não ter tudo)
+      const totalTk = final?.tokens?.total ? final.tokens : tokens;
+      registrarUso(ia, totalTk);
       ok({ codigo, ok: okFinal, texto: limpo(A.respostaJuntaTudo ? (ultimo || final?.texto) : (final?.texto || ultimo)), custo: final?.custo ?? null, turnos: final?.turnos ?? s.turnos ?? null,
-        negados: final?.negados || [], erros, stderr: (stderr + extra).trim() });
+        tokens: totalTk.total ? totalTk : null, negados: final?.negados || [], erros, stderr: (stderr + extra).trim() });
     };
     proc.on('close', (codigo) => acabar(codigo));
     proc.on('error', (err) => acabar(-1, '\n' + err.message));

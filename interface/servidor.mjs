@@ -14,7 +14,7 @@ import { EFEITOS } from '../motor/efeitos.mjs';
 import { MUSICAS as MUSICAS_PROGRAMA } from '../motor/musica.mjs';
 import { TEMAS, TEMA_PADRAO, limparTema } from '../motor/temas.mjs';
 import { criarEditor } from './edicao-claude.mjs';
-import { escolha as escolhaClaude, salvarEscolha as salvarEscolhaClaude, infoIA } from './ias.mjs';
+import { escolha as escolhaClaude, salvarEscolha as salvarEscolhaClaude, infoIA, usoIA } from './ias.mjs';
 import { gerarRoteiro } from './roteiro-claude.mjs';
 import { promptEstilo, modeloDoEstilo } from './biblioteca.mjs';
 import { pathToFileURL } from 'node:url';
@@ -1147,6 +1147,8 @@ const servidor = http.createServer(async (req, res) => {
     // ---------- "Editar agora": o Claude Code edita o vídeo ----------
     // GET /api/claude — a IA escolhida (Claude Code, Codex, Antigravity, Gemini CLI), as instaladas e os modelos/esforços dela (interface\ias.mjs)
     if (rota === '/api/claude' && req.method === 'GET') return json(res, 200, infoIA());
+    // GET /api/ia/uso — mostrador: quanto sobra da conta da IA escolhida (se ela informa) e os tokens gastos hoje/7 dias
+    if (rota === '/api/ia/uso' && req.method === 'GET') return json(res, 200, usoIA());
     // POST /api/claude/escolha { ia?, modelo?, esforco? } — IA, modelo e esforço que valem para TUDO que o app pede à IA
     if (rota === '/api/claude/escolha' && req.method === 'POST') {
       let d = {}; try { d = JSON.parse((await lerCorpo(req, 10_000)) || '{}'); } catch {}

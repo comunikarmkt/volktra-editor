@@ -38,7 +38,7 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
   function anotarHistorico(id, e) {
     if (!e.inicio || !e.fim || e.cancelado) return;
     let h = []; try { h = JSON.parse(fs.readFileSync(ARQ_HIST, 'utf8')); } catch { }
-    h.push({ tipo: tipoDe(id), ajuste: !!e.ajuste, ok: e.status === 'pronto', segundos: Math.round((e.fim - e.inicio) / 1000), turnos: e.resultado?.turnos ?? null, custo: e.resultado?.custo ?? null, ia: e.ia || 'claude', modelo: e.modelo || '', data: new Date(e.fim).toISOString().slice(0, 10) });
+    h.push({ tipo: tipoDe(id), ajuste: !!e.ajuste, ok: e.status === 'pronto', segundos: Math.round((e.fim - e.inicio) / 1000), turnos: e.resultado?.turnos ?? null, custo: e.resultado?.custo ?? null, tokens: e.resultado?.tokens ?? null, ia: e.ia || 'claude', modelo: e.modelo || '', data: new Date(e.fim).toISOString().slice(0, 10) });
     try { fs.writeFileSync(ARQ_HIST, JSON.stringify(h.slice(-300))); } catch { }
   }
   // 1ª vez: começa com as edições que já estão nos claude.json dos projetos (a atual e o "historico" de cada um)
@@ -57,10 +57,12 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
   /** previsão pela MEDIANA das últimas 8 edições que deram certo do mesmo tipo (edição completa e ajuste separados) */
   function previsto(id, ajuste = false) {
     let h = []; try { h = JSON.parse(fs.readFileSync(ARQ_HIST, 'utf8')); } catch { }
-    const tipo = tipoDe(id), mesmos = h.filter((x) => x.ok && x.tipo === tipo && !!x.ajuste === !!ajuste).slice(-8);
+    // só as da IA escolhida agora (cada uma tem o seu ritmo e o seu gasto; as antigas, sem "ia", são do Claude)
+    const ia = escolhaIA().ia;
+    const tipo = tipoDe(id), mesmos = h.filter((x) => x.ok && x.tipo === tipo && !!x.ajuste === !!ajuste && (x.ia || 'claude') === ia).slice(-8);
     if (!mesmos.length) return { tipo, n: 0 };
     const med = (k) => { const v = mesmos.map((x) => x[k]).filter((x) => typeof x === 'number').sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
-    return { tipo, n: mesmos.length, segundos: med('segundos'), turnos: med('turnos'), custo: med('custo') };
+    return { tipo, n: mesmos.length, segundos: med('segundos'), turnos: med('turnos'), custo: med('custo'), tokens: med('tokens') };
   }
   const gravar = (id) => {
     const e = trabalhos.get(id); if (!e) return;
@@ -365,12 +367,14 @@ export function criarEditor(RAIZ, PROJETOS = path.join(RAIZ, 'projetos'), opcoes
         else if (ev.tipo === 'mensagem') etapa(e, 'claude', ev.texto);
         else if (ev.tipo === 'ferramenta') etapa(e, 'acao', descreverFerramenta(ev.nome, ev.input));
         else if (ev.tipo === 'erro' && ev.texto) etapa(e, 'sistema', `${A.curto}: ${String(ev.texto).slice(0, 300)}`);
+        else if (ev.tipo === 'tokens') e.tokens = ev.total; // a tela lê a cada 1,5 s
         else return;
         gravar(id);
       } });
     rodando = { id, proc };
     fim.then((r) => {
-      e.resultado = { ok: r.ok, texto: r.texto, custo: r.custo, turnos: r.turnos };
+      e.resultado = { ok: r.ok, texto: r.texto, custo: r.custo, turnos: r.turnos, tokens: r.tokens?.total ?? null };
+      if (r.tokens?.total) e.tokens = r.tokens.total;
       if (r.negados?.length) e.negados = r.negados;
       const stderr = [...r.erros, r.stderr].filter(Boolean).join('\n'), codigo = r.codigo;
       rodando = null;

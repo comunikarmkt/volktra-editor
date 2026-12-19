@@ -457,6 +457,16 @@
   .lateral-modelo { margin-top: auto; padding: 14px 10px 10px; }
   .lateral-modelo + .lateral-rodape { margin-top: 0; }
   .lateral-modelo select { width: 100%; padding: 8px 10px; font-size: 13px; }
+/* mostrador de uso da IA (interface\ias.mjs → GET /api/ia/uso) */
+.uso-ia { margin-top: 12px; font-size: 12px; color: var(--texto-2); }
+.uso-ia:empty { display: none; }
+.uso-ia .uso-linha { display: flex; justify-content: space-between; gap: 6px; margin-top: 8px; }
+.uso-ia .uso-linha b { color: var(--texto); font-weight: 700; }
+.uso-ia .uso-barra { height: 6px; border-radius: 99px; background: var(--linha); overflow: hidden; margin-top: 4px; }
+.uso-ia .uso-barra i { display: block; height: 100%; border-radius: 99px; background: var(--verde); }
+.uso-ia .uso-barra i.alto { background: var(--amarelo); }
+.uso-ia .uso-barra i.cheio { background: var(--vermelho); }
+.uso-ia small { display: block; color: var(--texto-3); margin-top: 3px; line-height: 1.3; }
   /* gerador de roteiro */
   .rp-linha { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .rp-linha select.campo { flex: 1; min-width: 220px; }
@@ -615,6 +625,7 @@
     <div class="menu-titulo tit-esforco" style="padding:10px 0 6px">Esforço do Claude</div>
     <select class="campo sel-esforco" title="Quanto a IA pensa antes de fazer: mais esforço = mais caprichado, mais demorado e gasta mais"></select>
     <div class="aviso-ia" style="display:none;font-size:12px;line-height:1.35;margin-top:8px;color:#ffb347"></div>
+    <div class="uso-ia" title="Quanto já foi usado da sua conta (quando a IA informa) e quantos tokens o VolktraEditor gastou"></div>
   </div>
   <div class="lateral-rodape"><span class="ponto"></span> Motor local ligado · 9:16 e 16:9</div>
 </aside>
@@ -5047,6 +5058,8 @@ async function montarModelos() {
     s.value = IA || 'claude';
     s.onchange = async () => {
       IA = s.value; MODELO = ''; ESFORCO = '';
+      // os números da IA anterior não valem para a nova (a troca leva alguns segundos: o programa pergunta modelos, login e cota)
+      $$('.uso-ia').forEach(c => { c.innerHTML = '<div class="menu-titulo" style="padding:4px 0 0">Uso da conta</div><small>Carregando…</small>'; });
       try { localStorage.setItem('volktra-ia', IA); localStorage.setItem('volktra-modelo', ''); localStorage.setItem('volktra-esforco', ''); } catch {}
       const r = await avisarEscolhaClaude();
       INFO_CLAUDE = r || null;
@@ -5090,8 +5103,40 @@ async function montarModelos() {
     s.onchange = () => { ESFORCO = s.value; guardar(); };
   });
   avisarEscolhaClaude(); // o servidor fica com a escolha deste programa (rodadas automáticas da live também usam)
+  montarUso();
 }
 montarModelos();
+
+/* ================= MOSTRADOR DE USO DA IA (menu lateral) =================
+   Quanto já foi usado da conta (Claude: janela de 5 horas e semana, medido na última tarefa; Antigravity: semana, a qualquer hora)
+   e os tokens que o VolktraEditor gastou hoje e em 7 dias (todas as IAs). GET /api/ia/uso (interface\ias.mjs → usoIA). */
+const fmtTokens = (n) => { n = +n || 0; if (n < 1000) return String(n); if (n < 1e6) return (n / 1000).toFixed(n < 10000 ? 1 : 0).replace('.', ',').replace(/,0$/, '') + ' mil'; return (n / 1e6).toFixed(1).replace('.', ',').replace(/,0$/, '') + ' mi'; };
+const quandoRenova = (t) => {
+  if (!t) return '';
+  const d = new Date(t), hoje = new Date(), hh = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === hoje.toDateString()) return `renova hoje às ${hh}`;
+  if (d.toDateString() === new Date(Date.now() + 86_400_000).toDateString()) return `renova amanhã às ${hh}`;
+  return `renova ${d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${hh}`;
+};
+async function montarUso() {
+  const caixa = $('.uso-ia'); if (!caixa) return;
+  let u; try { u = await (await fetch('/api/ia/uso')).json(); } catch { return; }
+  const partes = ['<div class="menu-titulo" style="padding:4px 0 0">Uso da conta</div>'];
+  const janelas = u.conta?.janelas || [];
+  for (const j of janelas) {
+    if (j.usado == null) { partes.push(`<div class="uso-linha"><span>${esc(j.nome)}</span><b>renovou</b></div><small>aparece de novo na próxima tarefa</small>`); continue; }
+    const pct = Math.round(j.usado * 100), cls = pct >= 90 ? 'cheio' : pct >= 70 ? 'alto' : '';
+    partes.push(`<div class="uso-linha"><span>${esc(j.nome)}</span><b>${pct}% usado</b></div>`
+      + `<div class="uso-barra"><i class="${cls}" style="width:${Math.max(2, pct)}%"></i></div><small>${esc(quandoRenova(j.renova))}${j.bloqueado ? ' · limite atingido' : ''}</small>`);
+  }
+  if (janelas.length && u.conta && !u.conta.agora) partes.push(`<small>medido na última tarefa, às ${new Date(u.conta.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>`);
+  if (!janelas.length) partes.push(`<small>${u.informa ? `Aparece depois da primeira tarefa com o ${esc(u.nome)}.` : `O ${esc(u.nome)} não informa quanto sobra da conta: veja no site dele.`}</small>`);
+  const t = (x) => `${fmtTokens(x.tokens)} tokens${x.tarefas ? ` · ${x.tarefas} ${x.tarefas > 1 ? 'tarefas' : 'tarefa'}` : ''}`;
+  partes.push(`<div class="uso-linha"><span>Hoje</span><b>${t(u.hoje)}</b></div>`, `<div class="uso-linha"><span>7 dias</span><b>${t(u.semana)}</b></div>`);
+  caixa.innerHTML = partes.join('');
+  caixa.title = `Tokens = tudo que o ${u.nome} leu e escreveu nas tarefas do VolktraEditor (inclui a releitura do que já estava no cache, que pesa pouco na cota).`;
+}
+setInterval(() => { if (!document.hidden) montarUso(); }, 60_000);
 // tipo: 'video' (Editar agora / ajustar / conferir) ou 'estilo' (Importar biblioteca: criar estilo novo)
 // vídeo que já está pronto + sem ajuste = o Claude só confere se está ok (não refaz)
 async function editarAgora(id, _titulo, ajuste = '', tipo = 'video') {
@@ -5137,7 +5182,10 @@ async function atualizarEdicao() {
   const st = $('#pe-status'); st.className = 'status ' + status;
   st.textContent = status === 'na-fila' && e.posicaoFila > 1 ? `Na fila (${e.posicaoFila}º) — espera o vídeo da frente` : NOME_STATUS[status] || status;
   $('#pe-tempo').textContent = (e.inicio ? `Começou às ${hora(e.inicio)} · ${duracao((e.fim || Date.now()) - e.inicio)}${e.fim ? '' : ' até agora'}` : '')
-    + (ocupado && e.previsto?.segundos ? ` · costuma levar ~${minutos(e.previsto.segundos)}` : '');
+    + (ocupado && e.previsto?.segundos ? ` · costuma levar ~${minutos(e.previsto.segundos)}` : '')
+    + (e.tokens ? ` · ${fmtTokens(e.tokens)} tokens${ocupado ? ' até agora' : ''}` : '');
+  if (PE.ocupadoAntes && !ocupado) montarUso(); // acabou: o mostrador do menu lateral já conta esta tarefa
+  PE.ocupadoAntes = ocupado;
   $('.pe-barra').className = 'pe-barra' + (ocupado ? '' : status === 'erro' ? ' falhou' : ' parada');
   $('.pe-barra').style.display = e.status ? '' : 'none';
 
@@ -5199,7 +5247,8 @@ async function mostrarPrevisto(id, el, ajuste = false) {
     const p = await (await fetch(`/api/projetos/${id}/previsto${ajuste ? '?ajuste=1' : ''}`)).json();
     if (!p.n || !p.segundos) return;
     el.innerHTML = `⏱ Pelas suas últimas ${p.n > 1 ? p.n + ' edições' : 'edição'} deste tipo, leva <b>~${minutos(p.segundos)}</b>`
-      + (p.turnos ? ` · ~${p.turnos} passos do Claude` : '')
+      + (p.turnos ? ` · ~${p.turnos} passos da IA` : '')
+      + (p.tokens ? ` · ~${fmtTokens(p.tokens)} tokens` : '')
       + (p.custo ? ` · custo equivalente na API ~US$ ${p.custo.toFixed(2)} <span title="Num plano Pro/Max isso não é cobrado à parte: sai da cota de uso da sua conta.">(no plano Pro/Max, sai da sua cota)</span>` : '');
   } catch { }
 }
