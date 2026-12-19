@@ -204,6 +204,7 @@ const ADAPTADORES = {
         ...(modelo ? ['--model', modelo] : []), ...(esforco && this.esforcoOk() ? ['--effort', esforco] : [])];
     },
     entrada: (prompt) => JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n',
+    respostaJuntaTudo: true, // o "response" do resultado traz o texto da conversa inteira: o resumo é só a última mensagem
     preambulo: true,
     ler(j, s) {
       const ev = [];
@@ -211,6 +212,7 @@ const ADAPTADORES = {
       if (j.event === 'step_update') {
         const p = j.step_update || {};
         if (p.step_type === 'agent_response' && p.text_delta) ev.push({ tipo: 'delta', texto: p.text_delta });
+        if (p.step_type === 'agent_response' && p.state === 'DONE') ev.push({ tipo: 'soltar' }); // fim desta mensagem
         if (p.step_type === 'tool' && (p.tool_info || p.tool_name)) {
           s.passos = s.passos || new Set();
           if (!s.passos.has(p.step_index)) { s.passos.add(p.step_index); ev.push({ tipo: 'ferramenta', ...normalizarFerramenta(p.tool_info?.name || p.tool_name, p.tool_info?.parameters || {}) }); }
@@ -363,6 +365,7 @@ export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esfor
     if (ev.tipo === 'mensagem') { buffer = ''; ultimo = ev.texto; aoEvento(ev); return; }
     if (ev.tipo === 'ferramenta') { soltar(); aoEvento(ev); return; }
     if (ev.tipo === 'erro') { if (ev.texto) erros.push(ev.texto); aoEvento(ev); return; }
+    if (ev.tipo === 'soltar') { soltar(); return; }
     if (ev.tipo === 'fim') { soltar(); final = ev; return; }
     aoEvento(ev);
   };
@@ -381,7 +384,9 @@ export function rodarIA({ ia, modo = 'pergunta', prompt, cwd, modelo = '', esfor
       if (resto.trim()) { try { for (const ev of A.ler(JSON.parse(resto), s)) tratar(ev); } catch {} }
       soltar();
       const okFinal = codigo === 0 && !s.falhou && (final ? final.ok !== false : true);
-      ok({ codigo, ok: okFinal, texto: (final?.texto || ultimo || '').trim(), custo: final?.custo ?? null, turnos: final?.turnos ?? s.turnos ?? null,
+      // links markdown para arquivos ([x](file:///...)) viram só o nome: a tela mostra texto simples
+      const limpo = (x) => String(x || '').replace(/\[([^\]]+)\]\(file:\/\/\/[^)]*\)/g, '$1').trim();
+      ok({ codigo, ok: okFinal, texto: limpo(A.respostaJuntaTudo ? (ultimo || final?.texto) : (final?.texto || ultimo)), custo: final?.custo ?? null, turnos: final?.turnos ?? s.turnos ?? null,
         negados: final?.negados || [], erros, stderr: (stderr + extra).trim() });
     };
     proc.on('close', (codigo) => acabar(codigo));

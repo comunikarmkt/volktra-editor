@@ -52,7 +52,12 @@ Vale para tudo que o app pede à IA: Editar agora, ajustes, cortes (e rodadas da
 
 ## Situação
 - Claude Code: testado pelo módulo novo (pergunta e agente).
-- **Codex, Antigravity e Gemini CLI: escritos pela documentação oficial, AINDA NÃO RODARAM.** Roteiro do 1º teste de cada um:
+- **Antigravity (agy 1.6.1, plano grátis "Starter Quota"): testado.** Login, modelos (`agy models`), pergunta, Roteiro e um
+  "Editar agora" completo (somente vídeo horizontal, 22 s): leu CLAUDE.md, skills e referencia.md sozinho, olhou as folhas, gerou o
+  vídeo (-14,8 LUFS, fechamento dourado), conferiu e criou o .bat em CRLF em ~2 min. O `response` do fim junta o texto da conversa
+  inteira: o resumo usa só a última mensagem (`respostaJuntaTudo`). Cota: `agy usage` (% semanal que sobra e quando renova).
+  1º login de conta nova pode dar "Account verification is required": o Google quer confirmar a conta (ou usar outra conta pessoal).
+- **Codex e Gemini CLI: escritos pela documentação oficial, AINDA NÃO RODARAM.** Roteiro do 1º teste de cada um:
   1. instalar e entrar na conta (`codex login` / `agy login` / `gemini`); escolher no menu lateral;
   2. Roteiro (menu Roteiro) → confere o modo pergunta e a leitura do texto ao vivo;
   3. "Editar agora" num vídeo curto de teste → confere: lê o CLAUDE.md e as skills, roda o motor (render com navegador e ffmpeg
