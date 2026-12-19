@@ -276,8 +276,7 @@
   .sucesso .check { width: 72px; height: 72px; margin: 0 auto 18px; border-radius: 50%; background: var(--verde-fundo); border: 2px solid var(--verde); display: grid; place-items: center; color: var(--verde); }
   .sucesso .check svg { width: 36px; }
   .proximo { margin: 26px auto 26px; max-width: 520px; text-align: left; background: var(--fundo); border: 1px solid var(--linha); border-radius: 12px; padding: 16px 18px; color: var(--texto-2); line-height: 1.6; }
-  .proximo .previsto { margin-top: 10px; font-size: 13px; color: var(--texto-2); } .proximo .previsto:empty { display: none; } .proximo .previsto span { color: var(--texto-3); }
-  .proximo code { color: var(--verde); font-family: Consolas, monospace; background: var(--verde-fundo); padding: 2px 6px; border-radius: 6px; user-select: all; }
+    .proximo code { color: var(--verde); font-family: Consolas, monospace; background: var(--verde-fundo); padding: 2px 6px; border-radius: 6px; user-select: all; }
 
   /* meus vídeos */
   .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
@@ -1964,7 +1963,6 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
         <b style="color:var(--texto)">Próximo passo:</b> clique em <b style="color:var(--verde)">Editar agora</b>.
         O Claude lê o seu pedido, monta a edição e gera o vídeo pronto. Você acompanha tudo por aqui
         (pode levar alguns minutos, e usa a sua conta Claude).
-        <div class="previsto" id="ok-previsto"></div>
         <div class="aviso" id="ok-sem-claude" style="display:none"></div>
         <label class="linha-modelo">Modelo da IA: <select class="campo sel-modelo"></select></label>
       </div>
@@ -3264,7 +3262,6 @@ async function enviarPedido(form, dados, videos, narracao, materiais = [], poses
     await fetch(`/api/projetos/${d.id}/concluir`, { method: 'POST' });
     $('#ok-pasta').textContent = d.pasta;
     $('#ok-editar').onclick = () => editarAgora(d.id, dados.titulo);
-    mostrarPrevisto(d.id, $('#ok-previsto'));
     avisoClaude($('#ok-sem-claude'));
     $('#ok-abrir').onclick = () => fetch(`/api/projetos/${d.id}/abrir`, { method: 'POST' });
     $('#ok-novo').onclick = () => { limparTudo(); irPara(['tutorial', 'animado', 'cortes', 'carrossel'].includes(dados.formato) ? dados.formato : 'novo'); };
@@ -5239,19 +5236,7 @@ async function atualizarEdicao() {
 async function atualizarContador() {
   try { $('#contador').textContent = (await (await fetch('/api/projetos')).json()).length; } catch {}
 }
-// previsão da edição do Claude: mediana das últimas edições do mesmo tipo neste PC (projetos/historico-claude.json)
 const minutos = (s) => s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(10, Math.round(s / 10) * 10)} s`;
-async function mostrarPrevisto(id, el, ajuste = false) {
-  if (!el) return; el.textContent = '';
-  try {
-    const p = await (await fetch(`/api/projetos/${id}/previsto${ajuste ? '?ajuste=1' : ''}`)).json();
-    if (!p.n || !p.segundos) return;
-    el.innerHTML = `⏱ Pelas suas últimas ${p.n > 1 ? p.n + ' edições' : 'edição'} deste tipo, leva <b>~${minutos(p.segundos)}</b>`
-      + (p.turnos ? ` · ~${p.turnos} passos da IA` : '')
-      + (p.tokens ? ` · ~${fmtTokens(p.tokens)} tokens` : '')
-      + (p.custo ? ` · custo equivalente na API ~US$ ${p.custo.toFixed(2)} <span title="Num plano Pro/Max isso não é cobrado à parte: sai da cota de uso da sua conta.">(no plano Pro/Max, sai da sua cota)</span>` : '');
-  } catch { }
-}
 function assistir(id, orientacao) {
   const v = PROJETOS.find(p => p.id === id)?.versao || Date.now(); // muda depois de um ajuste (não pega o vídeo velho do cache)
   assistirUrl(`/projetos/${id}/video_editado.mp4?v=${v}`, orientacao);
