@@ -252,6 +252,18 @@ function bibliotecasMudaram(localLock, novoLock, { textos = false } = {}) {
   return !a || !b || a !== b;
 }
 
+// depois de atualizar: roda o conferidor da instalação (o mesmo do "Instalar VolktraEditor.bat") já com o código novo,
+// para consertar sozinho o que a versão nova corrige (ex.: modelo do Whisper estragado) sem o cliente rodar o instalador.
+// Não trava a atualização: se ele achar problema, só avisa (fica anotado em motor\instalacao.json).
+function conferirInstalacao(raiz, log) {
+  const script = path.join(raiz, 'motor', 'instalar.mjs');
+  if (!fs.existsSync(script)) return null;
+  log('\nConferindo a instalação (baixa o que estiver faltando ou estragado; pode levar alguns minutos na 1ª vez)...');
+  const r = spawnSync(process.execPath, [script], { cwd: raiz, stdio: 'inherit', windowsHide: false });
+  if (r.status !== 0) log('A conferência achou algo para arrumar (veja acima). O programa abre do mesmo jeito.');
+  return r.status === 0;
+}
+
 function rodarNpm(raiz, log) {
   log('As bibliotecas mudaram: instalando (npm ci). Precisa de internet, pode levar alguns minutos...');
   const r = spawnSync('npm.cmd', ['ci', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: raiz, stdio: 'inherit', shell: true, windowsHide: false });
@@ -330,6 +342,7 @@ export function aplicar({ log = console.log, npm = true } = {}) {
 
   const resultado = { de, para, rotulo: prep.rotulo || para, sha: prep.sha || null, idMescla, em: new Date().toISOString(), novidades: prep.novidades || [], conflitos: plano.conflitos,
     pastaMescla: pastaMescla ? rel(raiz, pastaMescla) : null, dependencias, backup };
+  resultado.instalacao = dependencias === false ? null : conferirInstalacao(raiz, log);
   gravarJson(arq.ultima, resultado);
   log(`Pronto! VolktraEditor ${prep.rotulo || para} instalado.`);
   return resultado;
@@ -550,6 +563,7 @@ function aplicarGit(prep, { log = console.log, npm = true } = {}) {
   for (const f of [arq.preparada, arq.aplicar]) fs.rmSync(f, { force: true });
   const resultado = { de, para, rotulo: prep.rotulo || para, sha, idMescla, em: new Date().toISOString(), novidades: prep.novidades || [], conflitos: guardados,
     pastaMescla: pastaMescla ? rel(raiz, pastaMescla) : null, dependencias, backup, ramoGuardado };
+  resultado.instalacao = dependencias === false ? null : conferirInstalacao(raiz, log);
   gravarJson(arq.ultima, resultado);
   log(`Pronto! VolktraEditor ${prep.rotulo || para} instalado.`);
   return resultado;
