@@ -1020,7 +1020,7 @@
             <button class="chip sel" data-v="auto">Auto (30–60 s)</button><button class="chip" data-v="30">Até 30 s</button><button class="chip" data-v="45">Até 45 s</button><button class="chip" data-v="60">Até 60 s</button><button class="chip" data-v="90">Até 90 s</button>
           </div>
           </div>
-          <label class="ig-check" title="O Claude escolhe os trechos e para: você confere numa linha do tempo, ajusta e gera"><input type="checkbox" id="ca-revisar" checked> 👀 Revisar os trechos antes de gerar</label>
+          <label class="ig-check" title="A IA escolhe os trechos e para: você confere numa linha do tempo, ajusta e gera"><input type="checkbox" id="ca-revisar" checked> 👀 Revisar os trechos antes de gerar</label>
         </div>
         <div class="bloco">
           <h2><span class="num">3</span> Quadro em pé</h2>
@@ -1041,7 +1041,7 @@
 - Começar sempre com a placa do dia
 - Títulos curtos e chamativos"></textarea>
           <div class="rotulo">Chamada no final de cada corte</div>
-          <input class="campo" id="ca-chamada" maxlength="40" placeholder="Ex.: VÍDEO COMPLETO NO CANAL · vazio = o Claude escolhe">
+          <input class="campo" id="ca-chamada" maxlength="40" placeholder="Ex.: VÍDEO COMPLETO NO CANAL · vazio = a IA escolhe">
         </div>
       </div>
       <div class="acoes">
@@ -1202,7 +1202,7 @@
   <section class="tela" id="tela-animado">
     <div class="formulario">
       <h1>Vídeo <em>animado</em></h1>
-      <p class="sub">Vídeo feito do zero, sem precisar gravar nada: você manda o roteiro e o Claude monta as cenas animadas — títulos, listas, números que contam, comparações, gráficos, tabelas, ícones, música e efeitos. Se quiser, mande sua narração e seus próprios cards e imagens.</p>
+      <p class="sub">Vídeo feito do zero, sem precisar gravar nada: você manda o roteiro e a IA monta as cenas animadas — títulos, listas, números que contam, comparações, gráficos, tabelas, ícones, música e efeitos. Se quiser, mande sua narração e seus próprios cards e imagens.</p>
 
       <div class="form-grade">
       <div class="bloco">
@@ -1230,7 +1230,7 @@
 
       <div class="bloco largo">
         <h2><span class="num">3</span> Roteiro</h2>
-        <p class="dica">Pode ser o texto completo, os tópicos ou só o assunto. Diga o que deve aparecer em cada parte (lista, número grande, comparação, tabela…) ou deixe o Claude decidir. Números, prazos e valores: escreva os certos — o Claude avisa o que ele tiver que completar sozinho.</p>
+        <p class="dica">Pode ser o texto completo, os tópicos ou só o assunto. Diga o que deve aparecer em cada parte (lista, número grande, comparação, tabela…) ou deixe a IA decidir. Números, prazos e valores: escreva os certos — a IA avisa o que ela tiver que completar sozinha.</p>
         <textarea class="campo" id="a-roteiro" placeholder="Ex.:
 Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
 1. Gancho: &quot;Você sabe pra onde vai parte do seu salário?&quot;
@@ -1257,7 +1257,7 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
           <button class="chip" data-txt="- Texto palavra por palavra (cinético): &quot;___&quot;">+ Texto animado</button>
           <button class="chip" data-txt="- Janela digitando / chat: &quot;___&quot;">+ Terminal/chat</button>
         </div>
-        <p class="dica livre-aviso escondido" id="a-livre-aviso"><b>Estilo livre:</b> detalhe bem o que você quer em cada momento do vídeo, de preferência com o tempo, por exemplo: <i>[0:00–0:03] gancho com texto gigante · [0:03–0:08] 3 cards · [0:08–0:12] moeda 3D girando · giro na troca · [0:12–0:15] chamada final</i>. O que você não disser, o Claude decide. Pediu algo que o programa ainda não tem (ex.: <i>um sistema solar em 3D</i>)? O Claude <b>cria a cena</b> e ela fica no menu <b>Cenas</b> para os próximos vídeos.</p>
+        <p class="dica livre-aviso escondido" id="a-livre-aviso"><b>Estilo livre:</b> detalhe bem o que você quer em cada momento do vídeo, de preferência com o tempo, por exemplo: <i>[0:00–0:03] gancho com texto gigante · [0:03–0:08] 3 cards · [0:08–0:12] moeda 3D girando · giro na troca · [0:12–0:15] chamada final</i>. O que você não disser, a IA decide. Pediu algo que o programa ainda não tem (ex.: <i>um sistema solar em 3D</i>)? A IA <b>cria a cena</b> e ela fica no menu <b>Cenas</b> para os próximos vídeos.</p>
         <p class="dica livre-aviso escondido" id="a-livre-perfil"><b>Livre, no padrão do perfil:</b> o vídeo segue o jeito do canal (regras, modelo aprovado, descrição do perfil) e o que você escrever no roteiro. Os momentos abaixo são opcionais: o que você marcar ali é feito à risca. Quer outro estilo só neste vídeo? Escolha um em "Estilo de edição", logo abaixo: ele vale por cima do perfil.</p>
         <div class="pf-momentos escondido" id="a-momentos">
           <div class="rotulo" style="margin-top:14px">Momentos do vídeo <span class="opcional">opcional · no Livre, cada momento é feito à risca, na ordem e no tempo</span></div>
@@ -1300,7 +1300,7 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
         <div class="estilos" id="a-estilo">
           <button class="estilo-op" data-e="livre">
             <div class="mini m-livre"><small>0:00 gancho</small><small>0:03 cards</small><small>0:08 moeda 3D</small><small>0:12 giro</small><b>VOCÊ DECIDE</b></div>
-            <b>Livre</b><span>Sem estilo fixo: o vídeo segue o que você descrever no roteiro, momento a momento (cards, 3D, giros, textos…). O que você não disser, o Claude decide.</span>
+            <b>Livre</b><span>Sem estilo fixo: o vídeo segue o que você descrever no roteiro, momento a momento (cards, 3D, giros, textos…). O que você não disser, a IA decide.</span>
           </button>
           <button class="estilo-op sel" data-e="padrao">
             <div class="mini m-padrao"><i class="c1"></i><i class="c2"></i><b>EXPLICA</b></div>
@@ -1351,7 +1351,7 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
 
       <div class="bloco">
         <h2><span class="num">6</span> Materiais de apoio <span class="opcional">opcional</span></h2>
-        <p class="dica">Cards, quadros, ícones, prints, logo, fotos… Entram como cenas ou como ícones. Cite o nome do arquivo no roteiro para dizer onde usar (senão o Claude escolhe).</p>
+        <p class="dica">Cards, quadros, ícones, prints, logo, fotos… Entram como cenas ou como ícones. Cite o nome do arquivo no roteiro para dizer onde usar (senão a IA escolhe).</p>
         <div class="soltar" id="a-soltar-material">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
           <div><b>Arraste as imagens aqui</b> ou clique para escolher</div>
@@ -1393,7 +1393,7 @@ Assunto: como funciona o Imposto de Renda, para quem nunca declarou.
         <div class="linha-2" style="margin-top:20px">
           <div>
             <div class="rotulo">Chamada no final</div>
-            <input class="campo" id="a-chamada" value="" maxlength="40" placeholder="Escreva a sua (ex.: SEGUE PRA MAIS DICAS!) · vazio = o Claude escolhe">
+            <input class="campo" id="a-chamada" value="" maxlength="40" placeholder="Escreva a sua (ex.: SEGUE PRA MAIS DICAS!) · vazio = a IA escolhe">
           </div>
           <div>
             <div class="rotulo">Onde vai postar</div>
@@ -1975,8 +1975,8 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
       <p class="sub" style="margin:0">Os arquivos e o roteiro estão na pasta <b id="ok-pasta"></b>.</p>
       <div class="proximo">
         <b style="color:var(--texto)">Próximo passo:</b> clique em <b style="color:var(--verde)">Editar agora</b>.
-        O Claude lê o seu pedido, monta a edição e gera o vídeo pronto. Você acompanha tudo por aqui
-        (pode levar alguns minutos, e usa a sua conta Claude).
+        A IA lê o seu pedido, monta a edição e gera o vídeo pronto. Você acompanha tudo por aqui
+        (pode levar alguns minutos, e usa a sua conta da IA).
         <div class="aviso" id="ok-sem-claude" style="display:none"></div>
         <label class="linha-modelo">Modelo da IA: <select class="campo sel-modelo"></select></label>
       </div>
@@ -1991,10 +1991,10 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
   <!-- ================= BIBLIOTECA DE SONS E MÚSICAS (interfacepublicoerramentas.js: SN) ================= -->
   <section class="tela" id="tela-cenasusuario">
     <h1>Cenas <em>criadas</em></h1>
-    <p class="sub">Cenas novas que o Claude criou para os seus vídeos animados, quando você pediu algo que o programa ainda não tinha (um sistema solar em 3D, um gráfico diferente, uma animação própria…). Elas ficam aqui e valem para todos os próximos vídeos, inclusive no estilo <b>Livre</b>.</p>
+    <p class="sub">Cenas novas que a IA criou para os seus vídeos animados, quando você pediu algo que o programa ainda não tinha (um sistema solar em 3D, um gráfico diferente, uma animação própria…). Elas ficam aqui e valem para todos os próximos vídeos, inclusive no estilo <b>Livre</b>.</p>
     <div class="bloco largo">
       <h2>Como criar e mudar</h2>
-      <p class="dica" style="margin-left:0"><b>Criar:</b> no roteiro do vídeo animado, descreva o que quer ver, de preferência com o tempo (ex.: <i>[0:05–0:12] um sistema solar 3D com a câmera girando em volta</i>). Se nenhuma cena faz isso, o Claude cria uma, testa e usa no vídeo.<br>
+      <p class="dica" style="margin-left:0"><b>Criar:</b> no roteiro do vídeo animado, descreva o que quer ver, de preferência com o tempo (ex.: <i>[0:05–0:12] um sistema solar 3D com a câmera girando em volta</i>). Se nenhuma cena faz isso, a IA cria uma, testa e usa no vídeo.<br>
       <b>Usar de novo:</b> é só pedir de novo (ex.: <i>"igual ao sistema solar do vídeo anterior, agora com mais planetas"</i>).<br>
       <b>Mudar:</b> peça no roteiro (ex.: <i>"na cena Sistema solar, deixe os planetas maiores"</i>). A primeira vez de uma cena complexa demora mais e usa mais do seu Claude; depois fica rápido.</p>
     </div>
@@ -2105,7 +2105,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
   <section class="tela" id="tela-roteiro">
     <div class="formulario">
       <h1>Gerador de <em>roteiro</em></h1>
-      <p class="sub">Você dá a ideia, o Claude escreve o roteiro. É só copiar e colar onde quiser (no roteiro de um vídeo, no bloco de notas…). O roteiro gerado <b>não fica salvo</b> (copie antes de fechar); os <b>perfis de roteiro</b> ficam guardados.</p>
+      <p class="sub">Você dá a ideia, a IA escreve o roteiro. É só copiar e colar onde quiser (no roteiro de um vídeo, no bloco de notas…). O roteiro gerado <b>não fica salvo</b> (copie antes de fechar); os <b>perfis de roteiro</b> ficam guardados.</p>
 
       <div class="bloco">
         <h2>Perfil do canal <span class="opcional">opcional</span></h2>
@@ -2165,12 +2165,12 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
           </div>
           <div>
             <div class="rotulo">Chamada no final <span class="opcional">opcional</span></div>
-            <input class="campo" id="r-chamada" maxlength="200" placeholder="Vazio = o Claude escolhe">
+            <input class="campo" id="r-chamada" maxlength="200" placeholder="Vazio = a IA escolhe">
           </div>
         </div>
         <div class="escondido" id="r-bloco-ganchos" style="margin-top:20px">
           <div class="rotulo">💡 Ganchos prontos <span class="opcional">Kit Premium · opcional</span></div>
-          <p class="dica" style="margin-top:2px">Escolha um começo que prende: o Claude adapta ao seu assunto. Clique de novo para tirar.</p>
+          <p class="dica" style="margin-top:2px">Escolha um começo que prende: a IA adapta ao seu assunto. Clique de novo para tirar.</p>
           <div class="atalhos" id="r-ganchos" style="margin-top:0"></div>
           <div class="rotulo" style="margin-top:14px">Chamadas finais prontas</div>
           <div class="atalhos" id="r-chamadas" style="margin-top:0"></div>
@@ -2206,7 +2206,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
   <section class="tela" id="tela-estilos">
     <div class="formulario">
       <h1>Estilos de <em>vídeo</em></h1>
-      <p class="sub">Cada estilo é um <b>molde</b>: o vídeo animado que você pedir com ele sai desse jeito. Não gostou de alguma coisa? <b>Peça um ajuste</b> e o Claude muda o próprio estilo — vale para todos os próximos vídeos com ele. Quer manter o original? Crie uma <b>variação</b>.</p>
+      <p class="sub">Cada estilo é um <b>molde</b>: o vídeo animado que você pedir com ele sai desse jeito. Não gostou de alguma coisa? <b>Peça um ajuste</b> e a IA muda o próprio estilo — vale para todos os próximos vídeos com ele. Quer manter o original? Crie uma <b>variação</b>.</p>
       <div class="eb-topo">
         <div class="atalhos unico" id="eb-filtro" style="margin:0">
           <button class="chip sel" data-v="">Todos</button>
@@ -2227,7 +2227,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
   <section class="tela" id="tela-biblioteca">
     <div class="formulario">
       <h1>Importar <em>biblioteca</em></h1>
-      <p class="sub">Anexe um vídeo de exemplo com a edição que você gosta. O Claude estuda quadro a quadro (cores, letras, ritmo, transições, efeitos) e cria um <b>estilo de edição novo</b>, que aparece no <b>Vídeo animado → Estilo de edição</b>. Ele aprende só o jeito de editar: logos, personagens, fotos e músicas do exemplo não são copiados.</p>
+      <p class="sub">Anexe um vídeo de exemplo com a edição que você gosta. A IA estuda quadro a quadro (cores, letras, ritmo, transições, efeitos) e cria um <b>estilo de edição novo</b>, que aparece no <b>Vídeo animado → Estilo de edição</b>. Ele aprende só o jeito de editar: logos, personagens, fotos e músicas do exemplo não são copiados.</p>
 
       <div class="form-grade">
       <div class="bloco">
@@ -2261,7 +2261,7 @@ Assunto: 3 erros que travam a restituição do Imposto de Renda
           <span>Enviar e criar estilo</span>
         </button>
       </div>
-      <p class="dica" style="margin:10px 0 0; text-align:right">Pode levar bastante tempo (o Claude estuda o vídeo, programa o estilo e gera um vídeo de exemplo) e usa a sua conta Claude.</p>
+      <p class="dica" style="margin:10px 0 0; text-align:right">Pode levar bastante tempo (a IA estuda o vídeo, programa o estilo e gera um vídeo de exemplo) e usa a sua conta Claude.</p>
 
       <h2 style="margin-top:40px">Estilos importados</h2>
       <div class="grade" id="b-grade"></div>
