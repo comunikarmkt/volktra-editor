@@ -24,12 +24,19 @@ const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Pastas onde os instaladores oficiais põem cada IA. Logo depois de instalar, o programa (e o .bat) que já estava aberto ainda
 // não enxerga a pasta nova no PATH ("não é reconhecido"): acrescenta aqui, só para este processo e os que ele abre.
+function pastasWinget(L) {
+  if (!L) return [];
+  const base = path.join(L, 'Microsoft', 'WinGet'), pacotes = path.join(base, 'Packages');
+  let nomes = []; try { nomes = fs.readdirSync(pacotes); } catch {}
+  return [path.join(base, 'Links'), ...nomes.filter((n) => /^(Google\.AntigravityCLI|Anthropic\.ClaudeCode)_/.test(n)).map((n) => path.join(pacotes, n))];
+}
 if (process.platform === 'win32') {
   const L = process.env.LOCALAPPDATA, R = process.env.APPDATA, U = process.env.USERPROFILE;
   const pastas = [
     U && path.join(U, '.local', 'bin'),   // Claude Code (claude.exe)
     L && path.join(L, 'agy', 'bin'),      // Antigravity (agy.exe)
     R && path.join(R, 'npm'),             // Codex e Gemini CLI (npm install -g)
+    ...pastasWinget(L),                   // Antigravity ou Claude Code instalados pelo winget (reserva do instalador)
   ].filter((d) => d && fs.existsSync(d));
   const tem = new Set(String(process.env.PATH || '').split(';').map((d) => path.resolve(d || '.').toLowerCase()));
   const faltam = pastas.filter((d) => !tem.has(path.resolve(d).toLowerCase()));

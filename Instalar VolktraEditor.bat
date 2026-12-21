@@ -63,26 +63,35 @@ if not errorlevel 1 (
 echo  O %IA_NOME% não está instalado.
 choice /c SN /m " Instalar o %IA_NOME% agora (instalador oficial)"
 if errorlevel 2 goto conferir
-if "%IA%"=="claude" (
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"
-  set "PATH=%PATH%;%USERPROFILE%\.local\bin"
-)
+if "%IA%"=="claude" call :instalar_oficial https://claude.ai/install.ps1 Anthropic.ClaudeCode
 if "%IA%"=="codex" call npm.cmd install -g @openai/codex --no-audit --no-fund --loglevel=error
 if "%IA%"=="gemini" call npm.cmd install -g @google/gemini-cli --no-audit --no-fund --loglevel=error
-if "%IA%"=="antigravity" powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://antigravity.google/cli/install.ps1 | iex"
-rem o npm põe os comandos em %APPDATA%\npm e o Antigravity em %LOCALAPPDATA%\agy\bin (os terminais novos já enxergam; aqui acrescenta para esta janela)
-if exist "%APPDATA%\npm" set "PATH=%PATH%;%APPDATA%\npm"
-if exist "%LOCALAPPDATA%\agy\bin" set "PATH=%PATH%;%LOCALAPPDATA%\agy\bin"
+if "%IA%"=="antigravity" call :instalar_oficial https://antigravity.google/cli/install.ps1 Google.AntigravityCLI
+call :achar_ia
 where %IA_CMD% >nul 2>nul
-if errorlevel 1 (
-  echo  Terminou a instalação do %IA_NOME%, mas esta janela ainda não enxerga o comando "%IA_CMD%".
-  echo  Depois de tudo, FECHE esta janela, abra um terminal e digite  %IA_ENTRAR%  para entrar com a sua conta.
-  goto conferir
-)
+if errorlevel 1 goto ia_falhou
 
 :ia_entrar
 rem entrar na conta: já conectado = só avisa; senão abre o login da própria IA (navegador) e confere de novo
 node motor\entrar-ia.mjs --ia %IA%
+goto conferir
+
+:ia_falhou
+echo.
+echo  [ATENÇÃO] O %IA_NOME% NÃO foi instalado.
+echo  Se apareceu "Acesso negado", o Windows ou o antivírus bloqueou a instalação. Não precisa desligar a proteção:
+echo    1. Veja o que foi bloqueado: Segurança do Windows, Proteção contra vírus e ameaças, Histórico de proteção
+echo       (ou o histórico do seu antivírus).
+if "%IA%"=="claude" echo    2. Abra o PowerShell pelo menu Iniciar, cole a linha abaixo e aperte Enter:
+if "%IA%"=="claude" echo         irm https://claude.ai/install.ps1 ^| iex
+if "%IA%"=="antigravity" echo    2. Abra o PowerShell pelo menu Iniciar, cole a linha abaixo e aperte Enter:
+if "%IA%"=="antigravity" echo         irm https://antigravity.google/cli/install.ps1 ^| iex
+if "%IA%"=="codex" echo    2. Confira a internet.
+if "%IA%"=="gemini" echo    2. Confira a internet.
+echo    3. Rode este instalador de novo e escolha o %IA_NOME%.
+echo  O resto da instalação continua normalmente.
+echo.
+pause
 
 :conferir
 rem ---------------------------------------------------------------- conferência final + modelos do Whisper
@@ -97,6 +106,35 @@ echo  Para trocar de IA depois: no programa, menu lateral, "Assistente de IA"
 echo  (a IA nova precisa estar instalada: rode este instalador de novo e escolha ela).
 echo.
 pause
+exit /b 0
+
+rem instala a IA pelo instalador oficial: %1 = endereço do script, %2 = o mesmo programa no winget (reserva)
+rem baixa o script para um arquivo e só depois roda: baixar e rodar numa linha só é barrado por alguns antivírus ("Acesso negado")
+:instalar_oficial
+set "PASTA_IA=%TEMP%\VolktraEditor-%RANDOM%%RANDOM%"
+mkdir "%PASTA_IA%" >nul 2>nul
+echo  Baixando o instalador oficial do %IA_NOME%...
+curl.exe -fsSL -o "%PASTA_IA%\instalar-ia.ps1" %1
+if not errorlevel 1 powershell -NoProfile -ExecutionPolicy Bypass -File "%PASTA_IA%\instalar-ia.ps1"
+rmdir /s /q "%PASTA_IA%" >nul 2>nul
+call :achar_ia
+where %IA_CMD% >nul 2>nul
+if not errorlevel 1 exit /b 0
+where winget >nul 2>nul
+if errorlevel 1 exit /b 1
+echo.
+echo  Não deu certo por esse caminho. Tentando pelo winget (o instalador de programas do Windows)...
+winget install -e --id %2 --source winget --accept-source-agreements --accept-package-agreements
+exit /b 0
+
+rem pastas onde cada instalador põe os comandos (os terminais novos já enxergam; aqui acrescenta para esta janela)
+:achar_ia
+for %%d in ("%USERPROFILE%\.local\bin" "%APPDATA%\npm" "%LOCALAPPDATA%\agy\bin" "%LOCALAPPDATA%\Microsoft\WinGet\Links") do if exist "%%~d" call :somar_pasta "%%~d"
+for /d %%d in ("%LOCALAPPDATA%\Microsoft\WinGet\Packages\Google.AntigravityCLI_*" "%LOCALAPPDATA%\Microsoft\WinGet\Packages\Anthropic.ClaudeCode_*") do call :somar_pasta "%%~d"
+exit /b 0
+
+:somar_pasta
+set "PATH=%PATH%;%~1"
 exit /b 0
 
 :achar_node

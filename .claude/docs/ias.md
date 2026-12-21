@@ -17,6 +17,10 @@ Vale para tudo que o app pede à IA: Editar agora, ajustes, cortes (e rodadas da
   estiver, abre o login da própria IA nesta janela (`claude auth login`, `codex login`, `agy login`; Gemini abre e pede /quit) e confere de novo.
   O menu lateral avisa se a IA escolhida está instalada mas sem conta conectada (`conectado: false` no `GET /api/claude`).
 
+- Windows: a IA com instalador oficial em PowerShell (Claude Code, Antigravity) é baixada para um arquivo e depois executada; numa linha só
+  (`irm ... | iex`) alguns antivírus barram e o cmd mostra só "Acesso negado.". Se falhar, tenta o winget (`Google.AntigravityCLI`,
+  `Anthropic.ClaudeCode`); se nem assim, avisa que NÃO instalou e mostra o que fazer (nunca mandar entrar na conta sem o comando existir).
+
 ## Mostrador de uso (tokens e cota)
 - Menu lateral, abaixo do esforço ("Uso da conta", `GET /api/ia/uso` → `usoIA()`): quanto já foi usado da conta e os tokens que o
   VolktraEditor gastou hoje e em 7 dias com a IA escolhida. Atualiza ao abrir, ao trocar de IA, a cada 1 min e quando uma edição termina.
