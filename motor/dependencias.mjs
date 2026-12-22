@@ -37,7 +37,7 @@ export function resolverPasta(nome = '.') {
 }
 
 const req = createRequire(path.join(RAIZ, 'package.json'));
-const INSTALAR = 'Rode o "Instalar VolktraEditor.bat" (dois cliques) e tente de novo.';
+const INSTALAR = 'No programa, abra "Saúde do programa" e clique em "Consertar o VolktraEditor" (ou rode o "Instalar VolktraEditor.bat").';
 // nos scripts de terminal: mostra a mensagem sem a "sujeira" do erro e fecha
 const sair = (e) => { console.error(`\n${e.message}\n`); process.exit(1); };
 
@@ -93,12 +93,13 @@ export async function comModeloSaudavel(modelo, carregar, avisar = (t) => consol
 // Aqui cada arquivo vai para .parcial, o tamanho é conferido e só então ganha o nome certo (arquivo pela metade nunca fica).
 export const ARQUIVOS_WHISPER = ['config.json', 'generation_config.json', 'preprocessor_config.json', 'tokenizer.json', 'tokenizer_config.json',
   'onnx/encoder_model_quantized.onnx', 'onnx/decoder_model_merged_quantized.onnx'];
-export async function baixarModelo(modelo, arquivos, avisar = (t) => console.log(t)) {
+export async function baixarModelo(modelo, arquivos, avisar = (t) => console.log(t), aoProgresso = null) { // aoProgresso(bytes deste modelo já baixados)
+  let anteriores = 0;
   const { Readable, Transform } = await import('node:stream');
   const { pipeline } = await import('node:stream/promises');
   for (const rel of arquivos) {
     const destino = path.join(PASTA_MODELOS_VOZ, ...String(modelo).split('/'), ...rel.split('/'));
-    if (fs.existsSync(destino) && fs.statSync(destino).size > 0) continue;
+    if (fs.existsSync(destino) && fs.statSync(destino).size > 0) { anteriores += fs.statSync(destino).size; continue; }
     fs.mkdirSync(path.dirname(destino), { recursive: true });
     const parcial = `${destino}.${process.pid}.parcial`; // um por processo: o instalador por trás e uma transcrição podem baixar juntos
     let ultimoErro = null;
@@ -109,7 +110,7 @@ export async function baixarModelo(modelo, arquivos, avisar = (t) => console.log
         const total = +(r.headers.get('content-length') || 0);
         let feito = 0, proxAviso = 0.25;
         const contar = new Transform({ transform(pedaco, _c, cb) {
-          feito += pedaco.length;
+          feito += pedaco.length; aoProgresso?.(anteriores + feito);
           if (total > 20e6 && feito / total >= proxAviso) { avisar(`    ${rel}: ${Math.round(proxAviso * 100)}%`); proxAviso += 0.25; }
           cb(null, pedaco);
         } });
@@ -121,7 +122,7 @@ export async function baixarModelo(modelo, arquivos, avisar = (t) => console.log
           if (!(fs.existsSync(destino) && fs.statSync(destino).size === tam)) throw e;
           fs.rmSync(parcial, { force: true });
         }
-        ultimoErro = null;
+        ultimoErro = null; anteriores += tam;
         break;
       } catch (e) {
         ultimoErro = e;

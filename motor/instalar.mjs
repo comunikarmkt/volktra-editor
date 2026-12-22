@@ -1,7 +1,7 @@
 // =====================================================================================
-// VolktraEditor — CONFERE A INSTALAÇÃO (roda no fim do "Instalar VolktraEditor.bat")
+// VolktraEditor — CONFERE A INSTALAÇÃO (roda no "Instalar VolktraEditor.bat", no "Consertar" e depois de atualizar)
 // Também serve para diagnosticar: node motor\instalar.mjs
-//   --sem-modelos   não baixa os modelos do Whisper (só confere)
+//   --sem-modelos   não baixa os modelos do Whisper (1ª instalação: as boas-vindas do programa baixam com barra de progresso)
 // Confere: Node, bibliotecas, ffmpeg, placa de vídeo (codificador), navegador, fontes do Windows,
 // modelos do Whisper (baixa se faltar) e o Claude Code. Sai com erro se faltar algo obrigatório.
 // =====================================================================================
@@ -55,7 +55,7 @@ etapa('3. Navegador (para o vídeo tutorial)');
   else aviso('Não achei o Edge nem o Chrome. O formato "vídeo tutorial" precisa de um deles (o Edge já vem no Windows).');
   // three.js (elementos 3D do vídeo animado)
   if (fs.existsSync(path.join(RAIZ, 'node_modules', 'three', 'build', 'three.module.js'))) ok('three.js (elementos 3D)');
-  else aviso('Falta o three.js: os vídeos animados com 3D não vão funcionar. Rode de novo o "Instalar VolktraEditor.bat".');
+  else aviso('Falta o three.js: os vídeos animados com 3D não vão funcionar. No programa: Saúde do programa › Consertar o VolktraEditor.');
 }
 
 // ------------------------------------------------------------------ 4. fontes do Windows (não vêm no pacote: são da Microsoft)
@@ -78,7 +78,7 @@ ok(`${qtd} fontes na biblioteca`);
 // ------------------------------------------------------------------ 5. modelos do Whisper (legenda automática)
 etapa('5. Reconhecimento de fala (Whisper local)');
 const MODELOS = ['Xenova/whisper-small', 'Xenova/whisper-base'];
-if (process.argv.includes('--sem-modelos')) MODELOS.forEach((m) => (temWhisper(m) ? ok(m) : aviso(`${m} ainda não baixado (baixa no primeiro uso)`)));
+if (process.argv.includes('--sem-modelos')) MODELOS.forEach((m) => (temWhisper(m) ? ok(m) : console.log(`  [DEPOIS] ${m}: o programa baixa na primeira abertura (ou no primeiro uso)`)));
 else {
   for (const m of MODELOS) {
     const ja = temWhisper(m);
@@ -131,7 +131,8 @@ if (process.platform === 'win32' && PASTA_CLAUDE && fs.existsSync(path.join(PAST
   for (const id of IAS) {
     const v = versaoIA(id), A = adaptador(id);
     if (v.ok) ok(`${A.nome} ${v.versao}${id === ia ? '  ← IA escolhida' : ''}`);
-    else if (id === ia) aviso(`${A.nome} (a IA escolhida) não foi encontrado. Sem ele dá para usar a interface e o aprimorador de voz, mas não editar os vídeos. Rode o instalador de novo e escolha uma IA.`);
+    else if (id === ia && process.argv.includes('--sem-modelos')) console.log('  [DEPOIS] A IA você escolhe, instala e conecta pela tela do programa');
+    else if (id === ia) aviso(`${A.nome} (a IA escolhida) não foi encontrado. Sem ele dá para usar a interface e o aprimorador de voz, mas não editar os vídeos. No programa: menu Assistentes de IA.`);
   }
 }
 

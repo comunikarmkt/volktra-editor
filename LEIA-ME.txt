@@ -3,12 +3,18 @@ VolktraEditor - editor de videos para redes sociais
 
 COMO COMECAR
   1. De dois cliques em "Instalar VolktraEditor.bat" (so na primeira vez).
+     No fim o programa abre e ajuda a escolher a IA e entrar na sua conta.
   2. De dois cliques no atalho "VolktraEditor" da Area de Trabalho (ou em
      "Abrir VolktraEditor.bat"). O programa abre numa janela propria.
      Para fechar, e so fechar a janela. Se tiver um video sendo editado ou um
      upload em andamento, ele termina em segundo plano antes de fechar.
      Se der algum problema ao abrir, o registro fica em
      %APPDATA%\VolktraEditor\servidor.log
+
+ALGO NAO FUNCIONA?
+  Menu "Saude do programa" > "Consertar o VolktraEditor". Ele fecha, reinstala
+  as bibliotecas, confere tudo e abre de novo. Seus videos nao sao mexidos.
+  Se o programa nem abre, rode o "Instalar VolktraEditor.bat" de novo.
 
 ATUALIZAR (versao nova)
   Seus videos, projetos, sons, fontes e marcas NAO sao mexidos.
